@@ -198,6 +198,16 @@ describe('ImageTournamentComponent ranked-row integration', () => {
     fixture.detectChanges();
   }
 
+  it('treats the only two filter matches as neighbors even when they are eleven ranks apart', () => {
+    const rankedImageIds = state.images.map(image => GallerySortUtils.getSortSubjectId(image));
+    sort.start(rankedImageIds, { rankedImageIds, pendingImageIds: [], activeInsertion: null });
+    const matches = [state.images[0], state.images[11]];
+    applyFilter(matches);
+    component.toggleConsistencyChecksOnly();
+    fixture.detectChanges();
+    expect(component['comparison']).toEqual(jasmine.arrayWithExactContents(matches));
+  });
+
   it('accepts the previously lower-ranked image after the user corrects the order in Results', async () => {
     const warning = jasmine.createSpy('createConfirmation').and.resolveTo(true);
     Object.assign(TestBed.inject(DialogService), { createConfirmation: warning });
@@ -208,6 +218,7 @@ describe('ImageTournamentComponent ranked-row integration', () => {
     const view = component as any;
     const check = view.consistencyCheck;
     const pair = [...view.comparison];
+    expect(component.resultsFocusSubjectId).toBe('image:2');
     view.comparisonImagesReady = [true, true];
     await view.onImageClick(state.images[2]);
     expect(navigate).toHaveBeenCalledOnceWith('image:2');
@@ -215,6 +226,7 @@ describe('ImageTournamentComponent ranked-row integration', () => {
 
     sort.swapRankedImage('image:2', -1);
     fixture.detectChanges();
+    expect(component.resultsFocusSubjectId).toBe('image:1');
     expect(view.comparison).toEqual(pair);
     expect(view.consistencyCheck).toBe(check);
     await view.onImageClick(state.images[2]);

@@ -62,40 +62,61 @@ describe('comparison results', () => {
     }
   });
 
-  it('slides both cards from their previous positions without shifting the surrounding images', async () => {
+  it('keeps the moved image centered throughout the swap while its neighbors slide', async () => {
     fixture.componentInstance.scrollToSubject('image:2');
     const strips = nav ? [row, nav] : [row];
-    const surrounding = strips.map(strip => strip.children[1].getBoundingClientRect());
-    const cards = strips.flatMap(strip => [strip.children[2], strip.children[3]].map(slot => {
-      const card = slot.firstElementChild;
-      return { card, before: card.getBoundingClientRect() };
+    const position = (element: Element) => {
+      const rect = element.getBoundingClientRect();
+      return nav ? rect.left + rect.width / 2 : rect.top + rect.height / 2;
+    };
+    const before = strips.map(strip => [1, 2, 3].map(index => {
+      const card = strip.children[index].firstElementChild;
+      return { card, position: position(card) };
     }));
     row.children[2].querySelector<HTMLElement>('.ranking-action-later').click();
     fixture.detectChanges();
     await fixture.whenStable();
-    expect(row.children[3].firstElementChild).toBe(cards[0].card);
-    for (const { card, before } of cards) {
-      const animation = card.getAnimations()[0];
-      if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        expect(animation).toBeUndefined();
-        continue;
+    strips.forEach((strip, i) => {
+      const center = position(nav ? strip : strip.parentElement);
+      const moved = before[i][1].card;
+      expect(strip.children[3].firstElementChild).toBe(moved);
+      for (const { card, position: start } of before[i]) {
+        const animation = card.getAnimations()[0];
+        if (animation) {
+          animation.pause();
+          animation.currentTime = 0;
+          expect(Math.abs(position(card) - start)).toBeLessThan(1.5);
+          animation.currentTime = 125;
+          if (card === moved) expect(Math.abs(position(card) - center)).toBeLessThan(1.5);
+          animation.finish();
+        } else if (card !== moved && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          fail('Expected neighboring card to slide');
+        }
+        if (card === moved) expect(Math.abs(position(card) - center)).toBeLessThan(1.5);
+        else expect(Math.abs(position(card) - start)).toBeGreaterThan(5);
       }
-      expect(animation).toBeDefined();
-      animation.pause();
-      animation.currentTime = 0;
-      const start = card.getBoundingClientRect();
-      expect(start.left).toBeCloseTo(before.left, 0);
-      expect(start.top).toBeCloseTo(before.top, 0);
-      animation.finish();
-      const end = card.getBoundingClientRect();
-      expect(Math.abs(nav ? end.left - start.left : end.top - start.top)).toBeGreaterThan(5);
-    }
-    await new Promise(requestAnimationFrame);
-    strips.forEach((strip, index) => {
-      const rect = strip.children[1].getBoundingClientRect();
-      expect(rect.left).toBeCloseTo(surrounding[index].left, 0);
-      expect(rect.top).toBeCloseTo(surrounding[index].top, 0);
     });
+  });
+
+  it('centers the selected image when an arrow moves it past a filtered-out neighbor', async () => {
+    state.images.forEach((image, i) => image.passesComparisonFilter = i % 2 === 0);
+    fixture.componentRef.setInput('showOnlyFilteredImages', true);
+    fixture.detectChanges();
+    fixture.componentInstance.scrollToSubject('image:2');
+    const moved = row.firstElementChild;
+    moved.querySelector<HTMLElement>('.ranking-action-later').click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await Promise.all(moved.firstElementChild.getAnimations().map(animation => animation.finished));
+    expect(state.imageSort.rankedImageIds[1]).toBe('image:0');
+    expect(row.firstElementChild).toBe(moved);
+    for (const strip of nav ? [row, nav] : [row]) {
+      const item = strip.firstElementChild.getBoundingClientRect();
+      const viewport = (nav ? strip : strip.parentElement).getBoundingClientRect();
+      const offset = nav ? item.left - viewport.left + (item.width - viewport.width) / 2 :
+        item.top - viewport.top + (item.height - viewport.height) / 2;
+      expect(Math.abs(offset)).toBeLessThan(1.5);
+    }
   });
 
   it('reveals the decoded preview before fading in the full image', async () => {
@@ -154,22 +175,21 @@ describe('comparison results', () => {
       await fixture.whenStable();
       await Promise.all(row.getAnimations({ subtree: true }).map(animation => animation.finished));
       await new Promise(requestAnimationFrame);
-      expect(document.elementFromPoint(point.clientX, point.clientY)?.closest('.chain-segment')).toBe(incoming.parentElement);
-      expect(getComputedStyle(clicked).pointerEvents).toBe('none');
-      expect(getComputedStyle(incoming).pointerEvents).toBe('auto');
+      expect(document.elementFromPoint(point.clientX, point.clientY)?.closest('.chain-segment')).toBe(clicked.parentElement);
+      expect(getComputedStyle(clicked).pointerEvents).toBe('auto');
+      expect(getComputedStyle(incoming).pointerEvents).toBe('none');
     });
 
-    it('keeps both strips still at unequal-width ends and resumes thumbnail navigation', async () => {
-      for (const [from, neighbor] of [[0, 1], [19, 18]]) {
-        fixture.componentInstance.scrollToSubject('image:' + from);
-        const strips = [row, nav];
-        const stationary = from === 0 ? 2 : 17;
-        const before = strips.map(strip => strip.children[stationary].getBoundingClientRect().left);
-        row.children[from].querySelector<HTMLElement>(from < neighbor ? '.ranking-action-later' : '.ranking-action-earlier').click();
+    it('follows an off-center image to either end and resumes thumbnail navigation', async () => {
+      for (const [from, to] of [[1, 0], [18, 19]]) {
+        fixture.componentInstance.scrollToSubject('image:' + to);
+        const moved = row.children[from].firstElementChild;
+        moved.querySelector<HTMLElement>(from < to ? '.ranking-action-later' : '.ranking-action-earlier').click();
         fixture.detectChanges();
         await fixture.whenStable();
-        await new Promise(requestAnimationFrame);
-        strips.forEach((strip, index) => expect(strip.children[stationary].getBoundingClientRect().left).toBeCloseTo(before[index], 0));
+        await Promise.all(moved.getAnimations().map(animation => animation.finished));
+        expect(row.children[to].firstElementChild).toBe(moved);
+        await Promise.all([waitForCenter(row, to), waitForCenter(nav, to)]);
       }
       nav.children[12].querySelector('button').click();
       await Promise.all([waitForCenter(row, 12), waitForCenter(nav, 12)]);

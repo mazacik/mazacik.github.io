@@ -130,7 +130,7 @@ export class GalleryComponent implements KeyboardShortcutTarget, OnInit, OnDestr
     }
   }
 
-  protected openRanking(subjectId?: string): void {
+  protected openRanking(subjectId = this.imageTournamentComponent?.resultsFocusSubjectId): void {
     this.rankingOpened = true;
     this.tournamentSubview = 'chain';
     if (subjectId) {
