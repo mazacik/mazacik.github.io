@@ -3,7 +3,7 @@
   @if (visibleImages.length) {
     <div #mainRow class="longest-chain">
       @for (image of visibleImages; track image.id; let index = $index) {
-        <div class="rank-slot" [style.--image-ratio]="image.aspectRatio || 1">
+        <div class="rank-slot" [style.--image-ratio]="image.aspectRatio || 1" [style.z-index]="image.id === lastMovedImageId ? 1 : null">
           <div class="chain-segment">
             <div class="chain-image" role="img" [attr.aria-label]="image.name || 'Ranked image'" (click)="openFullscreen(image)">
               @let preview = image.thumbnailLink || image.contentLink;
@@ -27,7 +27,7 @@
     @if (horizontal) {
       <nav #navigator class="rank-navigator" aria-label="Navigate ranked images">
         @for (image of visibleImages; track image.id; let index = $index) {
-          <div class="rank-slot" [style.--image-ratio]="image.aspectRatio || 1">
+          <div class="rank-slot" [style.--image-ratio]="image.aspectRatio || 1" [style.z-index]="image.id === lastMovedImageId ? 1 : null">
             <button type="button"
               [attr.aria-label]="'Show ' + (image.name || 'image') + ', rank ' + (index + 1)" (click)="centerImage(mainRow, index)">
               <img [rankedSrc]="image.thumbnailLink || image.contentLink" alt="" loading="lazy" decoding="async" />

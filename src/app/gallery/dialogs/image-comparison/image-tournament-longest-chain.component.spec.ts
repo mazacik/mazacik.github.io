@@ -119,6 +119,35 @@ describe('comparison results', () => {
     }
   });
 
+  it('draws the moved image above its crossing neighbor in both directions', async () => {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    fixture.nativeElement.style.height = 'min(500px, 70vh)';
+    for (const direction of [-1, 1]) {
+      const from = 2;
+      const to = from + direction;
+      fixture.componentInstance.scrollToSubject(state.imageSort.rankedImageIds[from]);
+      const pairs = (nav ? [row, nav] : [row]).map(strip => ({
+        moved: strip.children[from].firstElementChild, neighbor: strip.children[to].firstElementChild
+      }));
+      pairs[0].moved.querySelector<HTMLElement>(direction < 0 ? '.ranking-action-earlier' : '.ranking-action-later').click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      for (const { moved, neighbor } of pairs) {
+        const slide = neighbor.getAnimations()[0];
+        slide.pause();
+        slide.currentTime = 100;
+        const a = moved.getBoundingClientRect();
+        const b = neighbor.getBoundingClientRect();
+        const x = (Math.max(a.left, b.left) + Math.min(a.right, b.right)) / 2;
+        const y = (Math.max(a.top, b.top) + Math.min(a.bottom, b.bottom)) / 2;
+        const stack = document.elementsFromPoint(x, y);
+        expect(stack).toContain(neighbor);
+        expect(moved.contains(stack[0])).toBeTrue();
+        slide.finish();
+      }
+    }
+  });
+
   it('reveals the decoded preview before fading in the full image', async () => {
     const image = state.images[0];
     image.contentLink = state.images[1].contentLink;
