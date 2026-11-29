@@ -29,6 +29,7 @@ export class ImageTournamentLongestChainComponent {
   private hoveredCard?: Element;
 
   protected rankedImages: GalleryImage[] = [];
+  protected lastMovedImageId?: string;
 
   constructor(
     protected applicationService: ApplicationService,
@@ -254,6 +255,7 @@ export class ImageTournamentLongestChainComponent {
     if (!image) return;
 
     if (this.stateService.imageSort.swapRankedImage(GallerySortUtils.getSortSubjectId(image), direction)) {
+      this.lastMovedImageId = image.id;
       this.animateSwap(index, index + direction);
       this.stateService.sortState = this.stateService.imageSort.getState();
       this.serializationService.save(true);
