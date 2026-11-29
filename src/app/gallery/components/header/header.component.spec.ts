@@ -455,6 +455,11 @@ describe('Comparison header layout', () => {
       expect(brick.getBoundingClientRect().top).toBe(rect.top);
     };
     const action = (selector: string): HTMLElement => header.nativeElement.querySelector(selector);
+    state.sortState = {
+      rankedImageIds: state.images.slice(0, 20).map(image => 'image:' + image.id),
+      pendingImageIds: [],
+      activeInsertion: { imageId: 'image:20', low: 0, high: 20 }
+    };
     action('[title="Open Comparison"]').click();
     render();
     expectGridInPlace();
@@ -463,6 +468,20 @@ describe('Comparison header layout', () => {
     const tournament: ImageTournamentComponent = gallery.debugElement.query(By.directive(ImageTournamentComponent)).componentInstance;
     const rankedId = state.imageSort.rankedImageIds[0];
     const scrollTo = spyOn(ImageTournamentLongestChainComponent.prototype, 'scrollToSubject').and.callThrough();
+    const opponentId = state.imageSort.currentComparisonIds[1];
+    action('[title="Open Ranking"]').click();
+    render();
+    expect(scrollTo).toHaveBeenCalledOnceWith(opponentId);
+    const row = host.querySelector<HTMLElement>('.longest-chain');
+    const opponent = row.children[state.imageSort.rankedImageIds.indexOf(opponentId)].getBoundingClientRect();
+    const horizontal = !!host.querySelector('.rank-navigator');
+    const viewport = (horizontal ? row : row.parentElement).getBoundingClientRect();
+    const offset = horizontal ? opponent.left - viewport.left + (opponent.width - viewport.width) / 2 :
+      opponent.top - viewport.top + (opponent.height - viewport.height) / 2;
+    expect(Math.abs(offset)).toBeLessThan(1.5);
+    action('[title="Back to Comparison"]').click();
+    render();
+    scrollTo.calls.reset();
     tournament.showInRanking.emit(rankedId);
     render();
     expect(scrollTo).toHaveBeenCalledOnceWith(rankedId);

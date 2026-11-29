@@ -74,7 +74,6 @@ export class ImageTournamentLongestChainComponent {
           for (const event of ['pointerdown', 'keydown']) {
             source.addEventListener(event, input => {
               if ((input.target as Element).closest('.ranking-action')) return;
-              this.resumeSnapping(row, nav);
               this.stopMotion();
               this.driveWith(source, target);
             }, options);
@@ -84,7 +83,6 @@ export class ImageTournamentLongestChainComponent {
             const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
             if (!delta) return;
             event.preventDefault();
-            this.resumeSnapping(row, nav);
             const unit = event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? source.clientWidth :
               event.deltaMode === WheelEvent.DOM_DELTA_LINE ? parseFloat(getComputedStyle(source).fontSize) : 1;
             this.driveWith(source, target);
@@ -96,7 +94,6 @@ export class ImageTournamentLongestChainComponent {
         listeners.abort();
         this.pointer = undefined;
         this.setHoveredCard(null);
-        if (nav) this.resumeSnapping(row, nav);
         this.stopMotion();
         this.follower?.classList.remove('following-scroll');
         this.follower = undefined;
@@ -107,8 +104,6 @@ export class ImageTournamentLongestChainComponent {
   @HostListener('window:resize')
   protected updateLayout(): void {
     this.horizontal = this.horizontalLayout.matches;
-    const nav = this.navigator()?.nativeElement;
-    if (nav) this.resumeSnapping(this.mainRow().nativeElement, nav);
   }
 
   public scrollToSubject(subjectId: string): void {
@@ -125,7 +120,6 @@ export class ImageTournamentLongestChainComponent {
 
   protected centerImage(row: HTMLElement, index: number, behavior: ScrollBehavior = 'smooth'): void {
     const nav = this.navigator().nativeElement;
-    this.resumeSnapping(row, nav);
     this.stopMotion();
     this.driveWith(row, nav);
     this.animateTo(row, nav, index, behavior);
@@ -146,7 +140,6 @@ export class ImageTournamentLongestChainComponent {
   }
 
   private syncRows(source: HTMLElement, target: HTMLElement): void {
-    if (source.classList.contains('holding-position')) return;
     if (source === this.follower && (this.frame || Math.abs(source.scrollLeft - this.mirroredLeft) < 1)) return;
     this.driveWith(source, target);
     if (!source.clientWidth || !source.children.length) return;
@@ -168,16 +161,6 @@ export class ImageTournamentLongestChainComponent {
     this.hoveredCard?.classList.remove('hovered');
     card?.classList.add('hovered');
     this.hoveredCard = card;
-  }
-
-  private resumeSnapping(row: HTMLElement, nav: HTMLElement): void {
-    if (!row.classList.contains('holding-position')) return;
-    for (const strip of [row, nav]) {
-      strip.classList.remove('holding-position');
-      strip.style.removeProperty('--start-margin');
-      strip.style.removeProperty('--end-margin');
-    }
-    if (this.follower) this.mirroredLeft = this.follower.scrollLeft;
   }
 
   private firstCenterAtOrAfter(row: HTMLElement, left: number): number {
@@ -279,43 +262,50 @@ export class ImageTournamentLongestChainComponent {
 
   private animateSwap(from: number, to: number): void {
     const row = this.mainRow().nativeElement;
-    const slots = [from, to];
     const moved = row.children[from];
-    if (!row.children[to]) return;
-
     const nav = this.navigator()?.nativeElement;
-    if (nav && !row.classList.contains('holding-position')) {
-      this.stopMotion();
-      // Keep the surrounding images stationary, including when an end margin changes width.
-      for (const strip of [row, nav]) {
-        strip.style.setProperty('--start-margin', getComputedStyle(strip.firstElementChild).marginInlineStart);
-        strip.style.setProperty('--end-margin', getComputedStyle(strip.lastElementChild).marginInlineEnd);
-        strip.classList.add('holding-position');
+    const cards: { slot: Element; before: DOMRect }[] = [];
+
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      for (const strip of nav ? [row, nav] : [row]) {
+        // Only cards within a viewport of the swap can slide through view.
+        const viewport = nav ? strip.clientWidth : strip.parentElement.clientHeight;
+        for (const direction of [-1, 1]) {
+          let remaining = viewport;
+          const first = direction < 0 ? Math.min(from, to) : Math.max(from, to);
+          for (let index = first; strip.children[index] && remaining > 0; index += direction) {
+            const slot = strip.children[index];
+            const before = slot.firstElementChild.getBoundingClientRect();
+            cards.push({ slot, before });
+            if (index !== first) remaining -= nav ? before.width : before.height;
+          }
+        }
       }
     }
-    const cards = matchMedia('(prefers-reduced-motion: reduce)').matches ? [] :
-      (nav ? [row, nav] : [row]).flatMap(strip => slots.map(index => {
-        const slot = strip.children[index];
-        const card = slot.firstElementChild;
-        return { slot, card, before: card.getBoundingClientRect() };
-      }));
 
     afterNextRender(() => {
-      // Swapping past a filtered-out neighbor leaves the visible order unchanged.
-      if (row.children[to] !== moved) return;
+      // A swap across a filtered-out neighbor keeps the same visible index.
+      const index = row.children[to] === moved ? to : from;
+      if (row.children[index] !== moved) return;
+      if (nav) this.centerImage(row, index, 'instant');
+      else moved.scrollIntoView({ block: 'center', behavior: 'instant' });
+
       const refreshHover = () => {
         if (this.pointer) this.setHoveredCard(document.elementFromPoint(this.pointer.clientX, this.pointer.clientY));
       };
-      if (!cards.length) refreshHover();
-      for (const { slot, card, before } of cards) {
+      let lastAnimation: Animation | undefined;
+      for (const { slot, before } of cards) {
+        const card = slot.firstElementChild;
         const after = slot.getBoundingClientRect();
         const x = before.left - after.left;
         const y = before.top - after.top;
         card.getAnimations().forEach(animation => animation.cancel());
-        const animation = card.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }],
+        if (Math.abs(x) < 1 && Math.abs(y) < 1) continue;
+        lastAnimation = card.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }],
           { duration: 250, easing: 'ease-out' });
-        if (slot === moved) animation.onfinish = refreshHover;
       }
+      if (lastAnimation) lastAnimation.onfinish = refreshHover;
+      refreshHover();
     }, { injector: this.injector });
   }
 

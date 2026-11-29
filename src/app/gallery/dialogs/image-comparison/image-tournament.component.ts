@@ -236,6 +236,10 @@ export class ImageTournamentComponent implements OnDestroy {
     return !this.consistencyChecksOnly && !!(this.isRankedRowMode ? this.rowActiveImage : this.comparison);
   }
 
+  public get resultsFocusSubjectId(): string | null {
+    return this.consistencyCheck ? this.lowerRankedSubjectId(this.consistencyCheck) : GallerySortUtils.getSortSubjectId(this.comparison?.[1]);
+  }
+
   public resetActiveImage(): void {
     this.clearLongPressTimer();
     this.clearConsistencyCheck();
@@ -510,14 +514,19 @@ export class ImageTournamentComponent implements OnDestroy {
     return ImageRankingConsistencyUtils.createCheck(eligible ? ranked.filter(id => eligible.has(id)) : ranked);
   }
 
+  private lowerRankedSubjectId(check: ImageRankingConsistencyCheck): string {
+    const [left, right] = check.comparisonSubjectIds;
+    const ranked = this.stateService.imageSort.rankedImageIds;
+    return ranked.indexOf(left) > ranked.indexOf(right) ? left : right;
+  }
+
   private async answerConsistencyCheck(winnerSubjectId: string): Promise<void> {
     const consistencyCheck = this.consistencyCheck;
     if (!consistencyCheck || !consistencyCheck.comparisonSubjectIds.includes(winnerSubjectId)) {
       return;
     }
 
-    const higherRankedId = this.stateService.imageSort.rankedImageIds.find(id => consistencyCheck.comparisonSubjectIds.includes(id));
-    if (winnerSubjectId === higherRankedId) {
+    if (winnerSubjectId !== this.lowerRankedSubjectId(consistencyCheck)) {
       this.clearConsistencyCheck();
       this.refreshComparisonRelations();
       return;
