@@ -8,93 +8,101 @@
   width: 100%;
   height: 100%;
   display: flex;
+}
 
-  .longest-chain-wrapper {
-    width: 100%;
-    display: flex;
-    overflow: auto;
-  }
+.longest-chain-wrapper {
+  width: 100%;
+  display: flex;
+  overflow: auto;
+}
 
-  .longest-chain,
-  .rank-navigator {
-    display: flex;
-    gap: variables.$gap-1;
-  }
+.longest-chain,
+.rank-navigator {
+  display: flex;
+  gap: variables.$gap-1;
+}
 
-  .chain-segment {
-    content-visibility: auto;
-    aspect-ratio: var(--image-ratio);
-    display: flex;
-    align-items: center;
-    position: relative;
-  }
+.chain-segment {
+  content-visibility: auto;
+  aspect-ratio: var(--image-ratio);
+  display: flex;
+  align-items: center;
+  position: relative;
+}
 
-  .chain-image {
-    position: relative;
-    width: 100%;
-    aspect-ratio: var(--image-ratio);
-    overflow: hidden;
-    border-radius: variables.$gap-1;
-    border: 1px solid var(--color-border);
-    cursor: pointer;
-  }
+.chain-image {
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  aspect-ratio: var(--image-ratio);
+  overflow: hidden;
+  border-radius: variables.$gap-1;
+  border: 1px solid var(--color-border);
+  cursor: pointer;
+}
 
-  .chain-image img {
-    position: absolute;
-    inset: 0;
-  }
+.chain-image img {
+  position: absolute;
+  inset: 0;
+}
 
-  .chain-image img,
-  .rank-navigator img {
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
-    opacity: 0;
-    transition: opacity variables.$transition-duration ease;
+.chain-image img,
+.rank-navigator img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  opacity: 0;
+  transition: opacity variables.$transition-duration ease;
 
-    &.loaded { opacity: 1; }
-  }
+  &.loaded { opacity: 1; }
+}
 
-  .chain-image:has(> img:last-child.loaded) > img:not(:last-child) {
-    visibility: hidden;
-    transition: visibility 0s variables.$transition-duration;
-  }
+.chain-image:has(> img:last-child.loaded) > img:not(:last-child) {
+  visibility: hidden;
+  transition: visibility 0s variables.$transition-duration;
+}
 
-  .chain-segment > i {
-    position: absolute;
-    opacity: 0;
-    pointer-events: none;
-  }
+.chain-segment > .icon-button {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
 
-  .rank-again-button {
-    top: variables.$gap-1;
-    right: variables.$gap-1;
-  }
+.rank-again-button {
+  top: variables.$gap-1;
+  right: variables.$gap-1;
+}
 
-  .ranking-action {
-    top: 50%;
-    transform: translateY(-50%);
-  }
+.compare-pick {
+  top: variables.$gap-1;
+  left: variables.$gap-1;
+}
 
-  .ranking-action-earlier {
-    left: variables.$gap-1;
-  }
+.ranking-action {
+  top: 50%;
+  transform: translateY(-50%);
+}
 
-  .ranking-action-later {
-    right: variables.$gap-1;
-  }
+.ranking-action-earlier {
+  left: variables.$gap-1;
+}
 
-  .chain-segment:is(.hovered, :focus-within) > i {
-    opacity: 1;
-    pointer-events: auto;
-  }
+.ranking-action-later {
+  right: variables.$gap-1;
+}
 
-  .chain-empty {
-    margin: auto;
-    color: var(--color-text-secondary);
-  }
+.chain-segment:is(.hovered, :focus-within) > .icon-button, .compare-pick.active {
+  opacity: 1;
+  pointer-events: auto;
+}
 
+.chain-empty {
+  margin: auto;
+  color: var(--color-text-secondary);
+}
+
+:host {
   &.horizontal {
     .longest-chain-wrapper {
       display: grid;
@@ -136,7 +144,6 @@
     }
 
     .chain-image {
-      box-sizing: border-box;
       max-height: 100cqh;
     }
 
@@ -166,7 +173,7 @@
   }
 
   @media screen and (max-width:1280px) {
-    .chain-segment > i {
+    .chain-segment > .icon-button {
       opacity: 1;
       pointer-events: auto;
     }

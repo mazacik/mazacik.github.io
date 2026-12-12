@@ -29,6 +29,17 @@
     isolation: isolate;
   }
 
+  .ranked-pair {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  }
+
+  .ranked-pair-pane {
+    display: flex;
+    position: relative;
+    min-width: 0;
+  }
+
   .fullscreen-container {
     position: relative;
     display: flex;

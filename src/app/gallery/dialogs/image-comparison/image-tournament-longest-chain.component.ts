@@ -1,4 +1,4 @@
-import { Component, ElementRef, HostListener, Injector, Input, NgZone, afterNextRender, afterRenderEffect, effect, inject, viewChild } from '@angular/core';
+import { Component, ElementRef, HostListener, Injector, Input, NgZone, afterNextRender, afterRenderEffect, effect, inject, output, viewChild } from '@angular/core';
 import { ApplicationService } from 'src/app/shared/services/application.service';
 import { GalleryImage } from 'src/app/gallery/models/gallery-image.class';
 import { GallerySerializationService } from '../../services/gallery-serialization.service';
@@ -15,6 +15,8 @@ import { RankedImageSrcDirective } from './ranked-image-src.directive';
 })
 export class ImageTournamentLongestChainComponent {
   @Input() public showOnlyFilteredImages: boolean = false;
+  public readonly viewPair = output<[GalleryImage, GalleryImage]>();
+  public firstPick: GalleryImage | null = null;
   private readonly mainRow = viewChild<ElementRef<HTMLElement>>('mainRow');
   private readonly navigator = viewChild<ElementRef<HTMLElement>>('navigator');
   private readonly injector = inject(Injector);
@@ -74,7 +76,7 @@ export class ImageTournamentLongestChainComponent {
           source.addEventListener('scroll', () => this.syncRows(source, target), options);
           for (const event of ['pointerdown', 'keydown']) {
             source.addEventListener(event, input => {
-              if ((input.target as Element).closest('.ranking-action')) return;
+              if ((input.target as Element).closest('.ranking-action, .compare-pick')) return;
               this.stopMotion();
               this.driveWith(source, target);
             }, options);
@@ -234,29 +236,42 @@ export class ImageTournamentLongestChainComponent {
     this.stateService.fullscreenImage.set(image);
   }
 
+  protected pickForPair(image: GalleryImage, visibleImages: GalleryImage[]): void {
+    const first = this.firstPick;
+    if (first && first !== image && visibleImages.includes(first)) {
+      this.stopMotion();
+      this.firstPick = null;
+      this.viewPair.emit([first, image]);
+    } else {
+      this.firstPick = first === image ? null : image;
+    }
+  }
+
+  public get choosingSecondImage(): boolean {
+    if (!this.firstPick) return false;
+    const images = this.visibleRankedImages;
+    return images.length > 1 && images.includes(this.firstPick);
+  }
+
   protected moveImageToPending(image: GalleryImage, event: MouseEvent): void {
     event.preventDefault();
     event.stopPropagation();
     if (!image) return;
 
     this.stateService.imageSort.moveRankedImageToPending(GallerySortUtils.getSortSubjectId(image));
+    if (image === this.firstPick) this.firstPick = null;
     this.stateService.sortState = this.stateService.imageSort.getState();
     this.serializationService.save(true);
   }
 
-  protected canMoveRankedImage(image: GalleryImage, direction: -1 | 1): boolean {
-    const boundary = this.stateService.imageSort.rankedImageIds.at(direction === -1 ? 0 : -1);
-    return GallerySortUtils.getSortSubjectId(image) !== boundary;
-  }
-
-  protected moveRankedImage(image: GalleryImage, index: number, direction: -1 | 1, event: MouseEvent): void {
+  protected moveRankedImage(visibleImages: GalleryImage[], from: number, to: number, event: MouseEvent): void {
     event.preventDefault();
     event.stopPropagation();
-    if (!image) return;
-
-    if (this.stateService.imageSort.swapRankedImage(GallerySortUtils.getSortSubjectId(image), direction)) {
+    const image = visibleImages[from];
+    const neighbor = visibleImages[to];
+    if (this.stateService.imageSort.swapRankedImages(GallerySortUtils.getSortSubjectId(image), GallerySortUtils.getSortSubjectId(neighbor))) {
       this.lastMovedImageId = image.id;
-      this.animateSwap(index, index + direction);
+      this.animateSwap(from, to);
       this.stateService.sortState = this.stateService.imageSort.getState();
       this.serializationService.save(true);
     }
@@ -286,10 +301,8 @@ export class ImageTournamentLongestChainComponent {
     }
 
     afterNextRender(() => {
-      // A swap across a filtered-out neighbor keeps the same visible index.
-      const index = row.children[to] === moved ? to : from;
-      if (row.children[index] !== moved) return;
-      if (nav) this.centerImage(row, index, 'instant');
+      if (row.children[to] !== moved) return;
+      if (nav) this.centerImage(row, to, 'instant');
       else moved.scrollIntoView({ block: 'center', behavior: 'instant' });
 
       const refreshHover = () => {

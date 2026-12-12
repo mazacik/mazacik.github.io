@@ -224,7 +224,7 @@ describe('ImageTournamentComponent ranked-row integration', () => {
     expect(navigate).toHaveBeenCalledOnceWith('image:2');
     expect(warning).toHaveBeenCalledTimes(1);
 
-    sort.swapRankedImage('image:2', -1);
+    sort.swapRankedImages('image:2', 'image:1');
     fixture.detectChanges();
     expect(component.resultsFocusSubjectId).toBe('image:1');
     expect(view.comparison).toEqual(pair);
@@ -259,7 +259,7 @@ describe('ImageTournamentComponent ranked-row integration', () => {
     fixture.detectChanges();
 
     const view = component as any;
-    view.showNextGroupImage(0, new MouseEvent('click'));
+    fixture.nativeElement.querySelector('[title="Next Group Image"]').click();
     applyFilter([first, second]);
     expect(view.comparison[0]).toBe(second);
     view.comparisonImagesReady = [true, true];

@@ -98,25 +98,43 @@ describe('comparison results', () => {
     });
   });
 
-  it('centers the selected image when an arrow moves it past a filtered-out neighbor', async () => {
-    state.images.forEach((image, i) => image.passesComparisonFilter = i % 2 === 0);
+  it('swaps neighboring visible entries in either direction and preserves every hidden rank', async () => {
+    const original = [...state.imageSort.rankedImageIds];
+    state.images.forEach((image, i) => image.passesComparisonFilter = [2, 6, 12].includes(i));
     fixture.componentRef.setInput('showOnlyFilteredImages', true);
     fixture.detectChanges();
     fixture.componentInstance.scrollToSubject('image:2');
     const moved = row.firstElementChild;
+    expect(moved.querySelector('.ranking-action-earlier')).toBeNull();
+    expect(row.lastElementChild.querySelector('.ranking-action-later')).toBeNull();
     moved.querySelector<HTMLElement>('.ranking-action-later').click();
     fixture.detectChanges();
     await fixture.whenStable();
     await Promise.all(moved.firstElementChild.getAnimations().map(animation => animation.finished));
-    expect(state.imageSort.rankedImageIds[1]).toBe('image:0');
-    expect(row.firstElementChild).toBe(moved);
+    const swapped = [...original];
+    swapped[2] = original[6];
+    swapped[6] = original[2];
+    expect(state.sortState.rankedImageIds).toEqual(swapped);
+    expect(row.children[1]).toBe(moved);
     for (const strip of nav ? [row, nav] : [row]) {
-      const item = strip.firstElementChild.getBoundingClientRect();
+      const item = strip.children[1].getBoundingClientRect();
       const viewport = (nav ? strip : strip.parentElement).getBoundingClientRect();
       const offset = nav ? item.left - viewport.left + (item.width - viewport.width) / 2 :
         item.top - viewport.top + (item.height - viewport.height) / 2;
       expect(Math.abs(offset)).toBeLessThan(1.5);
     }
+    moved.querySelector<HTMLElement>('.ranking-action-earlier').click();
+    fixture.detectChanges();
+    expect(state.sortState.rankedImageIds).toEqual(original);
+    expect(row.firstElementChild).toBe(moved);
+  });
+
+  it('hides both ranking arrows when only one entry matches the filter', () => {
+    state.images.forEach((image, i) => image.passesComparisonFilter = i === 6);
+    fixture.componentRef.setInput('showOnlyFilteredImages', true);
+    fixture.detectChanges();
+    expect(row.children.length).toBe(1);
+    expect(row.querySelector('.ranking-action')).toBeNull();
   });
 
   it('draws the moved image above its crossing neighbor in both directions', async () => {

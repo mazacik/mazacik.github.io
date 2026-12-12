@@ -8,7 +8,8 @@ export type HeaderSection = typeof HEADER_SECTIONS[number];
 
 export interface HeaderAction {
   id: string;
-  classes: HeaderClasses | (() => HeaderClasses);
+  classes?: HeaderClasses | (() => HeaderClasses);
+  statusText?: string;
   tooltip?: string | (() => string);
   count?: () => number;
   onClick?: () => void;

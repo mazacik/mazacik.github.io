@@ -1,4 +1,4 @@
-import { Component, ElementRef, HostListener, OnDestroy, ViewChild, computed, effect, input, output } from '@angular/core';
+import { Component, ElementRef, HostListener, ViewChild, computed, effect, input, output, viewChildren } from '@angular/core';
 import { GoogleFileUtils } from 'src/app/shared/utils/google-file.utils';
 import { GalleryImage } from 'src/app/gallery/models/gallery-image.class';
 import { ImageComponent } from 'src/app/shared/components/image/image.component';
@@ -10,14 +10,16 @@ import { GallerySortUtils } from '../../utils/gallery-sort.utils';
 import { GalleryFeatures } from '../../constants/gallery-features';
 import { ImageRankingConsistencyCheck, ImageRankingConsistencyUtils } from './image-ranking-consistency.utils';
 import { ImageRankingRowComponent, RankedRowPlacement, RankedRowSubject } from './image-ranking-row.component';
+import { InspectImageDirective } from './inspect-image.directive';
+import { ComparisonGroupNavigationComponent } from './comparison-group-navigation.component';
 
 @Component({
   selector: 'app-image-tournament',
-  imports: [ImageComponent, ImageRankingRowComponent],
+  imports: [ImageComponent, ImageRankingRowComponent, InspectImageDirective, ComparisonGroupNavigationComponent],
   templateUrl: './image-tournament.component.html',
   styleUrls: ['./image-tournament.component.scss']
 })
-export class ImageTournamentComponent implements OnDestroy {
+export class ImageTournamentComponent {
   protected readonly galleryUtils = GalleryUtils;
 
   @ViewChild('comparisonContainer')
@@ -39,8 +41,8 @@ export class ImageTournamentComponent implements OnDestroy {
   protected comparisonImagesReady: [boolean, boolean] = [false, false];
   protected mobileComparisonIndex: 0 | 1 = 0;
   private comparisonImageIds: [string, string] | null = null;
-  private longPressTimer: number | null = null;
-  private suppressNextClick: boolean = false;
+  private readonly inspectedImages = viewChildren(InspectImageDirective);
+  protected suppressNextClick: boolean = false;
   private consistencyCheck: ImageRankingConsistencyCheck | null = null;
   private consistencyWarningOpen: boolean = false;
   public consistencyChecksOnly = false;
@@ -50,7 +52,6 @@ export class ImageTournamentComponent implements OnDestroy {
     const images = this.matchingImages();
     return images ? new Set(images.filter(GoogleFileUtils.isImage).map(image => GallerySortUtils.getSortSubjectId(image))) : null;
   });
-  private readonly longPressDelayMs: number = 500;
   private readonly mobileComparisonMediaQuery: string = '(max-width: 799px) and (orientation: portrait)';
 
   constructor(
@@ -62,10 +63,6 @@ export class ImageTournamentComponent implements OnDestroy {
       this.stateService.imageSort.stateVersion();
       this.refreshComparisonRelations();
     });
-  }
-
-  ngOnDestroy(): void {
-    this.clearLongPressTimer();
   }
 
   public get isRankedRowMode(): boolean {
@@ -267,29 +264,6 @@ export class ImageTournamentComponent implements OnDestroy {
     this.rankingRow?.resetPosition();
   }
 
-  protected onImageContextMenu(image: GalleryImage, event: MouseEvent): void {
-    event.preventDefault();
-    event.stopPropagation();
-    this.openFullscreen(image);
-  }
-
-  protected onImageTouchStart(image: GalleryImage): void {
-    if (!image) return;
-    this.clearLongPressTimer();
-    this.longPressTimer = window.setTimeout(() => {
-      this.suppressNextClick = true;
-      this.openFullscreen(image);
-    }, this.longPressDelayMs);
-  }
-
-  protected onImageTouchEnd(): void {
-    this.clearLongPressTimer();
-  }
-
-  protected onImageTouchMove(): void {
-    this.clearLongPressTimer();
-  }
-
   protected onComparisonImageDisplayed(index: 0 | 1, image: GalleryImage, displayedSrc: string): void {
     if (!this.comparisonImageIds || this.comparisonImageIds[index] !== image.id) {
       return;
@@ -305,22 +279,6 @@ export class ImageTournamentComponent implements OnDestroy {
   protected openFullscreen(image: GalleryImage): void {
     if (!image) return;
     this.stateService.fullscreenImage.set(image);
-  }
-
-  protected hasGroupNavigation(image: GalleryImage): boolean {
-    return this.getGroupImages(image).length > 1;
-  }
-
-  protected showPreviousGroupImage(index: 0 | 1, event: MouseEvent): void {
-    event.preventDefault();
-    event.stopPropagation();
-    this.setComparisonImage(index, this.getSiblingGroupImage(this.comparison[index], -1));
-  }
-
-  protected showNextGroupImage(index: 0 | 1, event: MouseEvent): void {
-    event.preventDefault();
-    event.stopPropagation();
-    this.setComparisonImage(index, this.getSiblingGroupImage(this.comparison[index], 1));
   }
 
   protected compareAgainst(image: GalleryImage, event: MouseEvent): void {
@@ -475,26 +433,7 @@ export class ImageTournamentComponent implements OnDestroy {
     return GallerySortUtils.getSortableSubjectIds(this.stateService.images, this.stateService.imageGroups);
   }
 
-  private getSiblingGroupImage(image: GalleryImage, offset: number): GalleryImage {
-    const groupImages = this.getGroupImages(image);
-    if (groupImages.length <= 1) {
-      return image;
-    }
-
-    const currentIndex = Math.max(0, groupImages.indexOf(image));
-    const nextIndex = (currentIndex + offset + groupImages.length) % groupImages.length;
-    return groupImages[nextIndex];
-  }
-
-  private getGroupImages(image: GalleryImage): GalleryImage[] {
-    const members = image?.group?.images ?? [];
-    if (this.matchingImages() && (this.consistencyCheck || image === this.comparison?.[0])) {
-      return members.filter(member => member.passesComparisonFilter && GoogleFileUtils.isImage(member));
-    }
-    return members;
-  }
-
-  private setComparisonImage(index: 0 | 1, image: GalleryImage): void {
+  protected setComparisonImage(index: 0 | 1, image: GalleryImage): void {
     if (!this.comparison || !image) {
       return;
     }
@@ -566,9 +505,6 @@ export class ImageTournamentComponent implements OnDestroy {
   }
 
   private clearLongPressTimer(): void {
-    if (this.longPressTimer === null) return;
-    window.clearTimeout(this.longPressTimer);
-    this.longPressTimer = null;
+    this.inspectedImages().forEach(image => image.cancelHold());
   }
-
 }

@@ -223,14 +223,16 @@ export class BinaryInsertionSort {
     this.notify();
   }
 
-  public swapRankedImage(imageId: string, direction: -1 | 1): boolean {
-    const index = this.state.rankedImageIds.indexOf(imageId);
-    const nextIndex = index + direction;
-    if (index === -1 || nextIndex < 0 || nextIndex >= this.state.rankedImageIds.length) {
+  public swapRankedImages(firstId: string, secondId: string): boolean {
+    const ranked = this.state.rankedImageIds;
+    const first = ranked.indexOf(firstId);
+    const second = ranked.indexOf(secondId);
+    if (first < 0 || second < 0 || first === second) {
       return false;
     }
 
-    [this.state.rankedImageIds[index], this.state.rankedImageIds[nextIndex]] = [this.state.rankedImageIds[nextIndex], this.state.rankedImageIds[index]];
+    ranked[first] = secondId;
+    ranked[second] = firstId;
     this.clearComparisonOpponentIndexOverride();
     this.notify();
     return true;
