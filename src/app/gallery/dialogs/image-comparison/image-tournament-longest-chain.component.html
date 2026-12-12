@@ -13,11 +13,18 @@
                 <img [rankedSrc]="original" alt="" loading="lazy" decoding="async" />
               }
             </div>
-            @if (canMoveRankedImage(image, -1)) {
-              <i class="ranking-action ranking-action-earlier icon-button smaller fa-solid fa-chevron-left" title="Move Earlier" (click)="moveRankedImage(image, index, -1, $event)"></i>
+            @if (visibleImages.length > 1 || firstPick === image) {
+              @let selected = firstPick === image;
+              <button type="button" class="compare-pick icon-button smaller fa-solid"
+                [class.fa-code-compare]="!selected" [class.fa-check]="selected" [class.active]="selected"
+                [attr.aria-pressed]="selected" [title]="selected ? 'Cancel selection' : 'Compare side by side'"
+                (click)="pickForPair(image, visibleImages)"></button>
             }
-            @if (canMoveRankedImage(image, 1)) {
-              <i class="ranking-action ranking-action-later icon-button smaller fa-solid fa-chevron-right" title="Move Later" (click)="moveRankedImage(image, index, 1, $event)"></i>
+            @if (!$first) {
+              <i class="ranking-action ranking-action-earlier icon-button smaller fa-solid fa-chevron-left" title="Move Earlier" (click)="moveRankedImage(visibleImages, index, index - 1, $event)"></i>
+            }
+            @if (!$last) {
+              <i class="ranking-action ranking-action-later icon-button smaller fa-solid fa-chevron-right" title="Move Later" (click)="moveRankedImage(visibleImages, index, index + 1, $event)"></i>
             }
             <i class="rank-again-button icon-button smaller fa-solid fa-times" title="Rank Image Again" (click)="moveImageToPending(image, $event)"></i>
           </div>

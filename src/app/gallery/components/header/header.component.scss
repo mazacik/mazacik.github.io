@@ -26,6 +26,11 @@
     justify-content: start;
   }
 
+  .header-status {
+    font-size: 0.75rem;
+    text-align: center;
+  }
+
   .header-end {
     padding-inline-end: variables.$gap-1;
     justify-content: end;

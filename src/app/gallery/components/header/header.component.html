@@ -5,7 +5,9 @@
       @if (!isHidden(action)) {
         @let classes = resolveClasses(action.classes);
         @let count = action.count?.();
-        @if (isStackedClasses(classes)) {
+        @if (action.statusText) {
+          <span class="header-status" role="status">{{ action.statusText }}</span>
+        } @else if (isStackedClasses(classes)) {
           <span class="icon-button" [attr.data-count]="count" [class.disabled]="isDisabled(action)" [title]="getTooltip(action)" (click)="onClick(action)" (contextmenu)="onContextMenu(action, $event)">
             <span class="fa-stack">
               @for (stackClass of classes; track $index) {
