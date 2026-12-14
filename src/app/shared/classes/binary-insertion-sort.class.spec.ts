@@ -63,4 +63,25 @@ describe('BinaryInsertionSort direct placement', () => {
     expect(sort.getState()).toEqual(saved);
     expect(sort.placeActiveInsertion('next', 0)).toBeFalse();
   });
+
+  it('restores inclusive markers and follows their subjects through ranking changes', () => {
+    sort.toggleConsistencyMarker('sortedTopId', 'a');
+    expect(sort.uncheckedRankedImageIds).toEqual(['b', 'c']);
+    sort.toggleConsistencyMarker('sortedBottomId', 'c');
+    const saved = sort.getState();
+    sort.start(['a', 'b', 'c', 'active', 'next'], saved);
+    expect(sort.uncheckedRankedImageIds).toEqual(['b']);
+    sort.placeActiveInsertion('active', 0);
+    expect(sort.uncheckedRankedImageIds).toEqual(['b']);
+    sort.swapRankedImages('a', 'c');
+    expect(sort.uncheckedRankedImageIds).toEqual([]);
+    sort.toggleConsistencyMarker('sortedBottomId', 'a');
+    expect(sort.uncheckedRankedImageIds).toEqual([]);
+    sort.removeImageId('a');
+    expect(sort.getState().sortedTopId).toBeUndefined();
+    expect(sort.getState().sortedBottomId).toBeUndefined();
+    sort.toggleConsistencyMarker('sortedBottomId', 'b');
+    sort.moveRankedImageToPending('b');
+    expect(sort.getState().sortedBottomId).toBeUndefined();
+  });
 });

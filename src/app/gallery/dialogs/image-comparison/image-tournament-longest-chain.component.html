@@ -1,5 +1,5 @@
 <div class="longest-chain-wrapper">
-  @let visibleImages = visibleRankedImages;
+  @let visibleImages = filterService.rankingResults();
   @if (visibleImages.length) {
     <div #mainRow class="longest-chain">
       @for (image of visibleImages; track image.id; let index = $index) {
@@ -21,12 +21,27 @@
                 (click)="pickForPair(image, visibleImages)"></button>
             }
             @if (!$first) {
-              <i class="ranking-action ranking-action-earlier icon-button smaller fa-solid fa-chevron-left" title="Move Earlier" (click)="moveRankedImage(visibleImages, index, index - 1, $event)"></i>
+              <i class="ranking-action ranking-action-earlier rank-direction icon-button smaller fa-solid fa-chevron-left" title="Move Earlier" (click)="moveRankedImage(visibleImages, index, index - 1, $event)"></i>
             }
             @if (!$last) {
-              <i class="ranking-action ranking-action-later icon-button smaller fa-solid fa-chevron-right" title="Move Later" (click)="moveRankedImage(visibleImages, index, index + 1, $event)"></i>
+              <i class="ranking-action ranking-action-later rank-direction icon-button smaller fa-solid fa-chevron-right" title="Move Later" (click)="moveRankedImage(visibleImages, index, index + 1, $event)"></i>
             }
             <i class="rank-again-button icon-button smaller fa-solid fa-times" title="Rank Image Again" (click)="moveImageToPending(image, $event)"></i>
+            @let subjectId = sortUtils.getSortSubjectId(image);
+            @let topMarked = stateService.sortState?.sortedTopId === subjectId;
+            @let bottomMarked = stateService.sortState?.sortedBottomId === subjectId;
+            <button type="button" class="sorted-top bottom left margins-1 icon-button smaller fa-solid fa-check"
+              [class.active]="topMarked" [attr.aria-pressed]="topMarked"
+              [title]="topMarked ? 'Clear top sorted marker' : 'Mark this image and all higher ranks as sorted'"
+              (click)="toggleMarker('sortedTopId', subjectId)">
+              <span class="action-badge rank-direction fa-solid fa-chevron-left" aria-hidden="true"></span>
+            </button>
+            <button type="button" class="sorted-bottom bottom right margins-1 icon-button smaller fa-solid fa-check"
+              [class.active]="bottomMarked" [attr.aria-pressed]="bottomMarked"
+              [title]="bottomMarked ? 'Clear bottom sorted marker' : 'Mark this image and all lower ranks as sorted'"
+              (click)="toggleMarker('sortedBottomId', subjectId)">
+              <span class="action-badge rank-direction fa-solid fa-chevron-right" aria-hidden="true"></span>
+            </button>
           </div>
         </div>
       }
@@ -44,6 +59,6 @@
       </nav>
     }
   } @else {
-    <div class="chain-empty">{{ showOnlyFilteredImages && rankedImages.length ? 'No ranked images match the current filter.' : 'No ranked images yet.' }}</div>
+    <div class="chain-empty">{{ filterService.comparison.hasCriteria() && stateService.imageSort.rankedImageIds.length ? 'No ranked images match the current filter.' : 'No ranked images yet.' }}</div>
   }
 </div>

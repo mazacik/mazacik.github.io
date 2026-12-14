@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ApplicationService } from '../../../shared/services/application.service';
 import { ScreenUtils } from '../../../shared/utils/screen.utils';
 import { GalleryImage } from '../../models/gallery-image.class';
+import { FilterService } from '../../services/filter.service';
 import { GallerySerializationService } from '../../services/gallery-serialization.service';
 import { GalleryStateService } from '../../services/gallery-state.service';
 import { GallerySortUtils } from '../../utils/gallery-sort.utils';
@@ -13,6 +14,13 @@ describe('comparison results', () => {
   let row: HTMLElement;
   let nav: HTMLElement;
 
+  function filterByIndex(matches: (index: number) => boolean): void {
+    state.images.forEach((image, index) => image.heart = matches(index));
+    const filter = TestBed.inject(FilterService).comparison;
+    filter.favoritesFilter.state = 1;
+    filter.updateFilters();
+  }
+
   beforeEach(() => {
     TestBed.configureTestingModule({
       imports: [ImageTournamentLongestChainComponent],
@@ -22,12 +30,13 @@ describe('comparison results', () => {
       ]
     });
     state = TestBed.inject(GalleryStateService);
+    state.settings = { ...state.settings, showVideos: false };
     for (let i = 0; i < 20; i++) {
       const width = i % 2 ? 80 : 160;
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="100"><rect width="${width}" height="100" fill="red"/></svg>`;
       const src = 'data:image/svg+xml,' + encodeURIComponent(svg);
       state.images.push(Object.assign(new GalleryImage(), {
-        id: String(i), name: `Image ${i}`, aspectRatio: width / 100, thumbnailLink: src, contentLink: src
+        id: String(i), name: `Image ${i}`, mimeType: 'image/svg+xml', aspectRatio: width / 100, thumbnailLink: src, contentLink: src
       }));
     }
     const ids = state.images.map(image => GallerySortUtils.getSortSubjectId(image));
@@ -39,9 +48,44 @@ describe('comparison results', () => {
     nav = fixture.nativeElement.querySelector('.rank-navigator');
   });
 
+  it('sets, moves and clears checkmark buttons with small corner chevrons matching the reorder buttons', () => {
+    const marker = (index: number, side: string) => row.children[index].querySelector<HTMLButtonElement>('.sorted-' + side);
+    const top = marker(0, 'top');
+    const bottom = marker(0, 'bottom');
+    for (const button of [top, bottom]) {
+      expect(button.classList).toContain('fa-check');
+      const chevron = button.querySelector('.action-badge');
+      const reorder = row.children[1].querySelector(button === top ? '.ranking-action-earlier' : '.ranking-action-later');
+      const glyph = getComputedStyle(chevron, '::before');
+      const reorderGlyph = getComputedStyle(reorder, '::before');
+      expect(glyph.content).toBe(reorderGlyph.content);
+      expect(glyph.transform).toBe(reorderGlyph.transform);
+      expect(parseFloat(getComputedStyle(chevron).fontSize)).toBeLessThan(parseFloat(getComputedStyle(button).fontSize));
+      const badge = chevron.getBoundingClientRect();
+      const bounds = button.getBoundingClientRect();
+      expect(badge.left + badge.width / 2).toBeGreaterThan(bounds.left + bounds.width / 2);
+      expect(badge.top + badge.height / 2).toBeLessThan(bounds.top + bounds.height / 2);
+    }
+
+    top.click();
+    bottom.click();
+    fixture.detectChanges();
+    expect(top.getAttribute('aria-pressed')).toBe('true');
+    expect(bottom.getAttribute('aria-pressed')).toBe('true');
+    marker(1, 'top').click();
+    fixture.detectChanges();
+    expect(top.getAttribute('aria-pressed')).toBe('false');
+    expect(state.sortState.sortedTopId).toBe('image:1');
+    bottom.click();
+    fixture.detectChanges();
+    expect(bottom.getAttribute('aria-pressed')).toBe('false');
+    expect(state.sortState.sortedBottomId).toBeUndefined();
+    expect(state.imageSort.rankedImageIds[0]).toBe('image:0');
+    expect(TestBed.inject(GallerySerializationService).save).toHaveBeenCalledWith(true);
+  });
+
   it('jumps straight to the chosen entry in the filtered ranking', () => {
-    state.images.forEach((image, i) => image.passesComparisonFilter = i % 2 === 0);
-    fixture.componentRef.setInput('showOnlyFilteredImages', true);
+    filterByIndex(i => i % 2 === 0);
     fixture.detectChanges();
     fixture.componentInstance.scrollToSubject('image:10');
     fixture.detectChanges();
@@ -100,8 +144,7 @@ describe('comparison results', () => {
 
   it('swaps neighboring visible entries in either direction and preserves every hidden rank', async () => {
     const original = [...state.imageSort.rankedImageIds];
-    state.images.forEach((image, i) => image.passesComparisonFilter = [2, 6, 12].includes(i));
-    fixture.componentRef.setInput('showOnlyFilteredImages', true);
+    filterByIndex(i => [2, 6, 12].includes(i));
     fixture.detectChanges();
     fixture.componentInstance.scrollToSubject('image:2');
     const moved = row.firstElementChild;
@@ -130,8 +173,7 @@ describe('comparison results', () => {
   });
 
   it('hides both ranking arrows when only one entry matches the filter', () => {
-    state.images.forEach((image, i) => image.passesComparisonFilter = i === 6);
-    fixture.componentRef.setInput('showOnlyFilteredImages', true);
+    filterByIndex(i => i === 6);
     fixture.detectChanges();
     expect(row.children.length).toBe(1);
     expect(row.querySelector('.ranking-action')).toBeNull();
@@ -484,8 +526,7 @@ describe('comparison results', () => {
         expect(Array.from(nav.querySelectorAll('button'), button => button.getAttribute('aria-label')))
           .toEqual(names.map((name, i) => `Show ${name}, rank ${i + 1}`));
       };
-      state.images.forEach((image, index) => image.passesComparisonFilter = index < 3);
-      fixture.componentRef.setInput('showOnlyFilteredImages', true);
+      filterByIndex(i => i < 3);
       fixture.detectChanges();
       expectImages(['Image 0', 'Image 1', 'Image 2']);
       row.querySelector<HTMLElement>('.ranking-action-later').click();
@@ -494,7 +535,7 @@ describe('comparison results', () => {
       row.querySelector<HTMLElement>('.rank-again-button').click();
       fixture.detectChanges();
       expectImages(['Image 0', 'Image 2']);
-      state.images.forEach(image => image.passesComparisonFilter = false);
+      filterByIndex(() => false);
       fixture.detectChanges();
       expect(fixture.nativeElement.querySelector('.rank-navigator')).toBeNull();
       expect(fixture.nativeElement.textContent).toContain('No ranked images match');

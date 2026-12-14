@@ -4,6 +4,7 @@ import { GoogleFileUtils } from "src/app/shared/utils/google-file.utils";
 import { Filter } from "../models/filter.class";
 import { GalleryImage } from "../models/gallery-image.class";
 import { Tag } from "../models/tag.class";
+import { GallerySortUtils } from "../utils/gallery-sort.utils";
 import { GalleryStateService } from "./gallery-state.service";
 import { TagService } from "./tag.service";
 
@@ -124,8 +125,18 @@ export class FilterService {
   public readonly comparison: GalleryImageFilter;
   public readonly masonryImages: Signal<GalleryImage[]> = computed(() => this.masonry.images().filter(image =>
     !image.group || image === image.group.images.find(member => member.passesFilters)));
+  private readonly rankedImages = computed(() => {
+    this.state.imageSort.stateVersion();
+    return this.state.imageSort.rankedImageIds.map(id => GallerySortUtils.resolveSubjectImage(id, this.state.images, this.state.imageGroups)).filter(Boolean);
+  });
+  public readonly rankingResults = computed(() => {
+    const ranked = this.rankedImages();
+    if (!this.comparison.hasCriteria()) return ranked;
+    this.comparison.images(); // The match flags used by getMatchingRepresentative change with this list.
+    return ranked.map(GallerySortUtils.getMatchingRepresentative).filter(Boolean);
+  });
 
-  constructor(state: GalleryStateService, tags: TagService) {
+  constructor(private state: GalleryStateService, tags: TagService) {
     this.masonry = new GalleryImageFilter(state, tags, 'passesFilters');
     this.comparison = new GalleryImageFilter(state, tags, 'passesComparisonFilter');
   }
