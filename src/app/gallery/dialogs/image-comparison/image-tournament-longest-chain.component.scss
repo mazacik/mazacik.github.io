@@ -92,7 +92,7 @@
   right: variables.$gap-1;
 }
 
-.chain-segment:is(.hovered, :focus-within) > .icon-button, .compare-pick.active {
+.chain-segment:is(.hovered, :focus-within) > .icon-button, .chain-segment > .icon-button.active {
   opacity: 1;
   pointer-events: auto;
 }
@@ -184,9 +184,9 @@
       left: 50%;
       right: auto;
       transform: translateX(-50%);
-
-      &::before { transform: rotate(90deg); }
     }
+
+    .rank-direction::before { transform: rotate(90deg); }
 
     .ranking-action-earlier { top: variables.$gap-1; }
     .ranking-action-later {

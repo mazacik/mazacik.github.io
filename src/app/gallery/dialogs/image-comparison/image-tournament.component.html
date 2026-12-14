@@ -71,7 +71,9 @@
     </div>
   } @else {
     <div class="comparison comparison-empty">
-      @if (matchingImages() && consistencyChecksOnly) {
+      @if (consistencyChecksOnly && (stateService.sortState?.sortedTopId || stateService.sortState?.sortedBottomId)) {
+        Consistency checks need two eligible ranked entries. Move or clear a sorted marker in Results{{ matchingImages() ? ', or broaden the filter' : '' }}.
+      } @else if (matchingImages() && consistencyChecksOnly) {
         Consistency checks need two matching ranked entries. Broaden the filter or turn it off.
       } @else if (matchingImages() && stateService.imageSort.pendingCountIncludingActive) {
         No unranked images match. Broaden the filter or turn it off.

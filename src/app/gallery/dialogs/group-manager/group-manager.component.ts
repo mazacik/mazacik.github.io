@@ -171,6 +171,7 @@ export class GroupManagerComponent extends DialogContentBase<void, {}> implement
       : null;
 
     const nextState: SortState = {
+      ...currentState,
       rankedImageIds,
       pendingImageIds,
       activeInsertion

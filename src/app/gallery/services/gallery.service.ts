@@ -59,9 +59,6 @@ export class GalleryService {
       return;
     }
 
-    const previousSortState: SortState = this.stateService.imageSort.getState();
-    const removedSortSubjectId: string = GallerySortUtils.getSortSubjectId(image);
-
     this.applicationService.loading.set(true);
 
     if (archive) {
@@ -70,9 +67,12 @@ export class GalleryService {
       await this.googleService.trash(image.id);
     }
 
+    const previousSortState = this.stateService.imageSort.getState();
+    const removedSortSubjectId = GallerySortUtils.getSortSubjectId(image);
     ArrayUtils.remove(this.stateService.images, this.stateService.images.find(i => i.id == image.id));
 
     let nextTarget: GalleryImage = null;
+    let survivorId: string | null = null;
 
     if (image.group) {
       const index: number = image.group.images.indexOf(image);
@@ -85,15 +85,28 @@ export class GalleryService {
         for (const groupImage of image.group.images) {
           delete groupImage.group;
         }
+        survivorId = GallerySortUtils.getSortSubjectId(nextTarget);
       }
     }
 
     const sortableSubjectIds = GallerySortUtils.getSortableSubjectIds(this.stateService.images, this.stateService.imageGroups);
-    if (removedSortSubjectId && !sortableSubjectIds.includes(removedSortSubjectId)) {
+    let nextSortState = previousSortState;
+    if (survivorId && sortableSubjectIds.includes(survivorId)) {
+      const replaceGroupId = (id: string) => id === removedSortSubjectId ? survivorId : id;
+      const active = previousSortState.activeInsertion;
+      nextSortState = {
+        sortedTopId: replaceGroupId(previousSortState.sortedTopId),
+        sortedBottomId: replaceGroupId(previousSortState.sortedBottomId),
+        rankedImageIds: previousSortState.rankedImageIds.map(replaceGroupId),
+        pendingImageIds: previousSortState.pendingImageIds.map(replaceGroupId),
+        activeInsertion: active && { ...active, imageId: replaceGroupId(active.imageId) }
+      };
+    } else if (removedSortSubjectId && !sortableSubjectIds.includes(removedSortSubjectId)) {
       this.stateService.imageSort.removeImageId(removedSortSubjectId);
+      nextSortState = this.stateService.imageSort.getState();
     }
 
-    this.stateService.imageSort.start(sortableSubjectIds, this.stateService.imageSort.getState());
+    this.stateService.imageSort.start(sortableSubjectIds, nextSortState);
     this.stateService.sortState = this.stateService.imageSort.getState();
     const activeRankingReset = this.didActiveRankingReset(previousSortState, this.stateService.sortState);
 

@@ -208,6 +208,29 @@ describe('ImageTournamentComponent ranked-row integration', () => {
     expect(component['comparison']).toEqual(jasmine.arrayWithExactContents(matches));
   });
 
+  it('uses the full ranking for markers, then the active filter, retaining eligible pairs', () => {
+    const regularPair = sort.currentComparisonIds;
+    const mark = (side: 'sortedTopId' | 'sortedBottomId', id: number) => {
+      sort.toggleConsistencyMarker(side, 'image:' + id);
+      state.sortState = sort.getState();
+      fixture.detectChanges();
+    };
+    mark('sortedTopId', 2);
+    mark('sortedBottomId', 8);
+    applyFilter([0, 3, 5, 9].map(i => state.images[i]));
+    component.toggleConsistencyChecksOnly();
+    expect(component['comparison']).toEqual(jasmine.arrayWithExactContents([state.images[3], state.images[5]]));
+    const check = component['consistencyCheck'];
+    mark('sortedBottomId', 7);
+    expect(component['consistencyCheck']).toBe(check);
+    mark('sortedTopId', 3);
+    expect(component['comparison']).toBeNull();
+    expect(fixture.nativeElement.querySelector('.comparison-empty').textContent).toContain('sorted marker');
+    applyFilter([0, 3, 5, 6, 9].map(i => state.images[i]));
+    expect(component['comparison']).toEqual(jasmine.arrayWithExactContents([state.images[5], state.images[6]]));
+    expect(sort.currentComparisonIds).toEqual(regularPair);
+  });
+
   it('accepts the previously lower-ranked image after the user corrects the order in Results', async () => {
     const warning = jasmine.createSpy('createConfirmation').and.resolveTo(true);
     Object.assign(TestBed.inject(DialogService), { createConfirmation: warning });

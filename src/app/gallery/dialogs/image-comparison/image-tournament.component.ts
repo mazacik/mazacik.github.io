@@ -52,6 +52,13 @@ export class ImageTournamentComponent {
     const images = this.matchingImages();
     return images ? new Set(images.filter(GoogleFileUtils.isImage).map(image => GallerySortUtils.getSortSubjectId(image))) : null;
   });
+  public readonly consistencyPool = computed(() => {
+    const sort = this.stateService.imageSort;
+    sort.stateVersion();
+    const unchecked = sort.uncheckedRankedImageIds;
+    const matching = this.matchingSubjectIds();
+    return matching ? unchecked.filter(id => matching.has(id)) : unchecked;
+  });
   private readonly mobileComparisonMediaQuery: string = '(max-width: 799px) and (orientation: portrait)';
 
   constructor(
@@ -296,7 +303,6 @@ export class ImageTournamentComponent {
 
   public refreshComparisonRelations(): void {
     if (this.stateService.viewMode === 'masonry') return;
-    this.clearInvalidConsistencyCheck();
     const eligible = this.matchingSubjectIds();
     if (eligible && !this.consistencyCheck && !this.consistencyChecksOnly && this.stateService.imageSort.selectMatchingPendingImage(eligible)) {
       this.stateService.sortState = this.stateService.imageSort.getState();
@@ -306,8 +312,12 @@ export class ImageTournamentComponent {
     this.rowActiveImage = activeId ? GallerySortUtils.resolveSubjectImage(activeId, this.stateService.images, this.stateService.imageGroups) : null;
     if (eligible) this.rowActiveImage = GallerySortUtils.getMatchingRepresentative(this.rowActiveImage) ?? null;
     const rankedIds = this.stateService.imageSort.rankedImageIds;
-    if (this.consistencyChecksOnly && !this.consistencyCheck) {
-      this.consistencyCheck = this.createConsistencyCheck();
+    if (this.consistencyChecksOnly) {
+      const pool = this.consistencyPool();
+      if (this.consistencyCheck?.comparisonSubjectIds.some(id => !pool.includes(id))) {
+        this.clearConsistencyCheck();
+      }
+      this.consistencyCheck ??= ImageRankingConsistencyUtils.createCheck(pool);
     }
     if (this.isRankedRowMode) {
       const subjects = rankedIds.map(id => ({ id, image: GallerySortUtils.resolveSubjectImage(id, this.stateService.images, this.stateService.imageGroups) ?? null }));
@@ -447,12 +457,6 @@ export class ImageTournamentComponent {
     this.serializationService.save(true);
   }
 
-  private createConsistencyCheck(): ImageRankingConsistencyCheck | null {
-    const eligible = this.matchingSubjectIds();
-    const ranked = this.stateService.imageSort.rankedImageIds;
-    return ImageRankingConsistencyUtils.createCheck(eligible ? ranked.filter(id => eligible.has(id)) : ranked);
-  }
-
   private lowerRankedSubjectId(check: ImageRankingConsistencyCheck): string {
     const [left, right] = check.comparisonSubjectIds;
     const ranked = this.stateService.imageSort.rankedImageIds;
@@ -484,18 +488,6 @@ export class ImageTournamentComponent {
       if (this.consistencyCheck === consistencyCheck) {
         this.consistencyWarningOpen = false;
       }
-    }
-  }
-
-  private clearInvalidConsistencyCheck(): void {
-    if (!this.consistencyCheck) {
-      return;
-    }
-
-    const rankedSubjectIds = this.stateService.imageSort.rankedImageIds;
-    const eligible = this.matchingSubjectIds();
-    if (this.consistencyCheck.comparisonSubjectIds.some(id => !rankedSubjectIds.includes(id) || (eligible && !eligible.has(id)))) {
-      this.clearConsistencyCheck();
     }
   }
 

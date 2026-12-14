@@ -6,12 +6,12 @@
   <app-masonry [class.with-filter]="stateService.filterVisible" [class.transparent]="comparing"></app-masonry>
   <div class="comparison-views stack-container-alt" [class.with-filter]="comparisonFilterOpen" [class.transparent]="!comparing"
     [inert]="comparisonFilterCoversView || !!stateService.fullscreenImage()">
-    <app-image-tournament
+    <app-image-tournament #tournament
       (showInRanking)="openRanking($event)"
-      [matchingImages]="filterService.comparison.hasCriteria() && comparing && tournamentSubview === 'comparison' ? filterService.comparison.images() : null"
+      [matchingImages]="filterService.comparison.hasCriteria() && comparing && (tournamentSubview === 'comparison' || tournament.consistencyChecksOnly) ? filterService.comparison.images() : null"
       [class.transparent]="tournamentSubview != 'comparison'"></app-image-tournament>
     @if (rankingOpened) {
-      <app-image-tournament-longest-chain [showOnlyFilteredImages]="filterService.comparison.hasCriteria()" [class.transparent]="tournamentSubview != 'chain'"
+      <app-image-tournament-longest-chain [class.transparent]="tournamentSubview != 'chain'"
         (viewPair)="rankedPair = $event" [inert]="!!rankedPair" [style.visibility]="rankedPair ? 'hidden' : null"></app-image-tournament-longest-chain>
       @if (rankedPair) {
         <div class="ranked-pair" role="group" aria-label="Side-by-side images">

@@ -387,15 +387,16 @@ describe('Comparison header layout', () => {
     const results = findResults().componentInstance;
     expect(placement('Restart Image Comparisons')).toBeNull();
     open();
+    expect(action('[title="Close Filter Editor"]').getAttribute('data-count')).toBe('0');
     toggleFavorites();
-    expect(results.showOnlyFilteredImages).toBeTrue();
+    expect(filters.comparison.hasCriteria()).toBeTrue();
     expect(filters.comparison.images()).toEqual([other, ranked]);
-    expect(action('[title="Close Filter Editor"]').getAttribute('data-count')).toBe('2');
+    expect(action('[title="Close Filter Editor"]').getAttribute('data-count')).toBe('1');
     close();
     open();
     expect(panel.querySelector('[title="Favorites"] .negative')).toBeTruthy();
     toggleFavorites();
-    expect(results.showOnlyFilteredImages).toBeFalse();
+    expect(action('[title="Close Filter Editor"]').getAttribute('data-count')).toBe('1');
     close();
     expect(action('[title="Back to Comparison"]')).toBeTruthy();
     action('[title="Back to Comparison"]').click();
@@ -413,6 +414,71 @@ describe('Comparison header layout', () => {
       render();
       expect(panel.inert).toBeFalse();
     }
+  });
+
+  it('counts filtered ranked entries between the markers only while viewing consistency checks', async () => {
+    await TestBed.configureTestingModule({
+      imports: [GalleryComponent, HeaderComponent],
+      providers: [
+        { provide: GallerySerializationService, useValue: { async processData() {}, save() {} } },
+        { provide: GalleryGoogleDriveService, useValue: {} },
+        { provide: GalleryService, useValue: {} }
+      ]
+    }).compileComponents();
+    const gallery = TestBed.createComponent(GalleryComponent);
+    const header = TestBed.createComponent(HeaderComponent);
+    const state = TestBed.inject(GalleryStateService);
+    state.filterVisible = false;
+    const render = () => { gallery.detectChanges(); header.detectChanges(); };
+    const click = (title: string) => {
+      header.nativeElement.querySelector(`[title="${title}"]`).click();
+      render();
+    };
+    const count = () => header.nativeElement.querySelector('[title="Open Filter Editor"]').getAttribute('data-count');
+    render();
+    await gallery.whenStable();
+    const images = ['top', 'a', 'b', 'middle', 'bottom', 'pending'].map(id => Object.assign(new GalleryImage(), {
+      id, mimeType: 'image/gif', thumbnailLink: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==',
+      heart: id !== 'middle', tags: []
+    }));
+    const group = { id: 'pair', images: images.slice(1, 3) };
+    group.images.forEach(image => image.group = group);
+    state.images.push(...images);
+    state.imageGroups.push(group);
+    state.sortState = {
+      rankedImageIds: ['image:top', 'group:pair', 'image:middle', 'image:bottom'],
+      sortedTopId: 'image:top', sortedBottomId: 'image:bottom', pendingImageIds: ['image:pending'], activeInsertion: null
+    };
+    const filter = TestBed.inject(FilterService).comparison;
+    filter.updateFilters();
+    render();
+    click('Open Comparison');
+    expect(count()).toBe('6');
+    click('Consistency Checks Only');
+    expect(count()).toBe('2');
+    filter.favoritesFilter.state = 1;
+    filter.updateFilters();
+    render();
+    expect(count()).toBe('1');
+    click('Open Ranking');
+    const row = gallery.nativeElement.querySelector('.longest-chain');
+    expect(row.children.length).toBe(3);
+    expect(count()).toBe(String(row.children.length));
+    row.children[1].querySelector('.sorted-top').click();
+    render();
+    click('Back to Comparison');
+    expect(count()).toBe('0');
+    click('Resume Ranking');
+    expect(count()).toBe('5');
+    click('Open Ranking');
+    filter.favoritesFilter.state = 0;
+    filter.updateFilters();
+    render();
+    expect(count()).toBe('4');
+    row.querySelector('.rank-again-button').click();
+    render();
+    expect(row.children.length).toBe(3);
+    expect(count()).toBe(String(row.children.length));
   });
 
   it('views two Results images side by side and returns to the same ranking position', async () => {
@@ -462,7 +528,6 @@ describe('Comparison header layout', () => {
     const row: HTMLElement = ranking.nativeElement.querySelector('.longest-chain');
     const nav: HTMLElement = ranking.nativeElement.querySelector('.rank-navigator');
     const pick = (index: number) => row.children[index].querySelector<HTMLButtonElement>('.compare-pick');
-    const prompt = () => header.nativeElement.querySelector('.header-status')?.textContent;
     ranking.componentInstance.scrollToSubject(ids[3]);
     const compareBounds = pick(3).getBoundingClientRect();
     const removeBounds = row.children[3].querySelector('.rank-again-button').getBoundingClientRect();
@@ -471,11 +536,11 @@ describe('Comparison header layout', () => {
     expect(compareBounds.left).toBeLessThan(removeBounds.left);
     pick(3).click();
     render();
-    expect(prompt()).toContain('Choose a second image');
+    expect(header.nativeElement.textContent).not.toContain('Choose a second image');
     expect(pick(3).getAttribute('aria-pressed')).toBe('true');
     pick(3).click();
     render();
-    expect(prompt()).toBeUndefined();
+    expect(pick(3).getAttribute('aria-pressed')).toBe('false');
     pick(3).click();
     ranking.componentInstance.scrollToSubject(ids[9]);
     const position = () => nav ? [row.scrollLeft, nav.scrollLeft] : [row.parentElement.scrollTop];

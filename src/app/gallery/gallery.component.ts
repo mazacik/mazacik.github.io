@@ -225,10 +225,6 @@ export class GalleryComponent implements KeyboardShortcutTarget, OnInit, OnDestr
     }]);
 
     addButtons('start-center', [{
-      id: 'ranked-pair-prompt',
-      statusText: 'Choose a second image',
-      hidden: () => !isTournament() || this.tournamentSubview !== 'chain' || !this.ranking?.choosingSecondImage
-    }, {
       id: 'restart-active-image',
       tooltip: () => this.imageTournamentComponent?.isRankedRowMode ? 'Restart Image Placement' : 'Restart Image Comparisons',
       classes: 'fa-solid fa-rotate-left',
@@ -260,7 +256,11 @@ export class GalleryComponent implements KeyboardShortcutTarget, OnInit, OnDestr
       id: 'toggle-comparison-filter-editor',
       tooltip: () => this.comparisonFilterOpen ? 'Close Filter Editor' : 'Open Filter Editor',
       classes: () => `fa-solid fa-filter${this.comparisonFilterOpen ? ' active' : ''}`,
-      count: () => this.filterService.comparison.images().length,
+      count: () => {
+        if (this.tournamentSubview === 'chain') return this.filterService.rankingResults().length;
+        if (this.imageTournamentComponent?.consistencyChecksOnly) return this.imageTournamentComponent.consistencyPool().length;
+        return this.filterService.comparison.images().length;
+      },
       hidden: () => !inComparison(),
       onClick: () => {
         this.comparisonFilterOpen = !this.comparisonFilterOpen;
