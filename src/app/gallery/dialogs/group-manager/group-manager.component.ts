@@ -73,17 +73,44 @@ export class GroupManagerComponent extends DialogContentBase<void, {}> implement
 
   private disband(): void {
     const group: GalleryGroup = this.inputs.sourceGroup;
-    if (group) {
-      const previousImages = [...group.images];
-      ArrayUtils.remove(this.stateService.imageGroups, group);
-      for (const groupImage of group.images) {
-        delete groupImage.group;
-      }
+    if (!group || !ArrayUtils.remove(this.stateService.imageGroups, group)) return;
 
-      this.reconcileGroupSortState(previousImages, [], group.id);
-      this.serializationService.save(true);
-      this.close();
+    for (const groupImage of group.images) {
+      delete groupImage.group;
     }
+    this.reconcileDisbandedGroupSortState(group);
+    this.serializationService.save(true);
+    this.close();
+  }
+
+  private reconcileDisbandedGroupSortState(group: GalleryGroup): void {
+    const sort = this.stateService.imageSort;
+    const state = sort.getState();
+    const groupSubjectId = GallerySortUtils.groupSubjectId(group.id);
+    const subjectIds = GallerySortUtils.getSortableSubjectIds(this.stateService.images, this.stateService.imageGroups);
+    const sortableIds = new Set(subjectIds);
+    const memberIds = group.images.map(image => GallerySortUtils.imageSubjectId(image.id))
+      .filter(id => sortableIds.has(id));
+    const rank = state.rankedImageIds.indexOf(groupSubjectId);
+
+    if (rank === -1) {
+      state.pendingImageIds.push(...memberIds);
+    } else {
+      state.rankedImageIds.splice(rank, 1, ...memberIds);
+      if (state.sortedTopId === groupSubjectId) state.sortedTopId = memberIds.at(-1);
+      if (state.sortedBottomId === groupSubjectId) state.sortedBottomId = memberIds[0];
+
+      // Move insertion boundaries after the replaced rank by the change in ranked length.
+      const active = state.activeInsertion;
+      const rankChange = memberIds.length - 1;
+      if (active) {
+        if (rank < active.low) active.low += rankChange;
+        if (rank < active.high) active.high += rankChange;
+      }
+    }
+
+    sort.start(subjectIds, state);
+    this.stateService.sortState = sort.getState();
   }
 
   public override submit(): void {
@@ -128,14 +155,11 @@ export class GroupManagerComponent extends DialogContentBase<void, {}> implement
     const droppedSubjectIds = new Set<string>([...nextImageSubjects, ...removedImageSubjects]);
     const forcePendingSubjectIds = new Set<string>(removedImageSubjects);
 
-    if (!nextImages.length) {
-      previousImageSubjects.forEach(subjectId => forcePendingSubjectIds.add(subjectId));
-      droppedSubjectIds.add(groupSubjectId);
-    } else if (groupRankSourceId !== groupSubjectId) {
+    if (groupRankSourceId !== groupSubjectId) {
       droppedSubjectIds.add(groupSubjectId);
     }
 
-    if (nextImages.length && !groupRankSourceId) {
+    if (!groupRankSourceId) {
       forcePendingSubjectIds.add(groupSubjectId);
     }
 
@@ -191,10 +215,6 @@ export class GroupManagerComponent extends DialogContentBase<void, {}> implement
     addedImageSubjects: string[],
     groupSubjectId: string
   ): string | null {
-    if (!nextImages.length) {
-      return null;
-    }
-
     const rankedSubjectIds = new Set(currentState.rankedImageIds);
     const firstNextImageSubjectId = GallerySortUtils.imageSubjectId(nextImages[0].id);
     const firstImageWasAdded = addedImageSubjects.includes(firstNextImageSubjectId);
