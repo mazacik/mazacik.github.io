@@ -7,7 +7,56 @@ import { GalleryImage } from '../../models/gallery-image.class';
 import { FilterService } from '../../services/filter.service';
 import { GallerySerializationService } from '../../services/gallery-serialization.service';
 import { GalleryStateService } from '../../services/gallery-state.service';
+import { GallerySortUtils } from '../../utils/gallery-sort.utils';
 import { GroupManagerComponent } from './group-manager.component';
+
+describe('Group Manager ranking', () => {
+  it('replaces a disbanded ranked group with its images in group order', async () => {
+    const save = jasmine.createSpy('save');
+    await TestBed.configureTestingModule({
+      imports: [GroupManagerComponent],
+      providers: [
+        { provide: DialogService, useValue: { createConfirmation: () => Promise.resolve(true) } },
+        { provide: FilterService, useValue: { updateFilters() {} } },
+        { provide: GallerySerializationService, useValue: { save } }
+      ]
+    }).compileComponents();
+    const state = TestBed.inject(GalleryStateService);
+    const image = (id: string, mimeType = 'image/jpeg') => Object.assign(new GalleryImage(), {
+      id, mimeType, aspectRatio: 1, thumbnailLink: 'preview'
+    });
+    const group = { id: 'group', images: [image('second'), image('video', 'video/mp4'), image('first')] };
+    group.images.forEach(member => member.group = group);
+    state.imageGroups.push(group);
+    state.images.push(image('higher'), ...group.images, image('lower'), image('active'), image('pending'));
+    state.imageSort.start(GallerySortUtils.getSortableSubjectIds(state.images, state.imageGroups), {
+      rankedImageIds: ['image:higher', 'group:group', 'image:lower'],
+      pendingImageIds: ['image:pending'],
+      activeInsertion: { imageId: 'image:active', low: 2, high: 3 },
+      sortedTopId: 'group:group',
+      sortedBottomId: 'group:group'
+    });
+    const fixture = TestBed.createComponent(GroupManagerComponent);
+    fixture.componentInstance.inputs = { sourceGroup: group };
+    fixture.componentInstance.resolve = () => {};
+    fixture.detectChanges();
+
+    fixture.componentInstance.configuration.footerButtons
+      .find(button => typeof button.text === 'function' && button.text() === 'Disband').click();
+    await fixture.whenStable();
+
+    expect(state.imageGroups).toEqual([]);
+    expect(group.images.every(member => !member.group)).toBeTrue();
+    expect(state.sortState).toEqual({
+      rankedImageIds: ['image:higher', 'image:second', 'image:first', 'image:lower'],
+      pendingImageIds: ['image:pending'],
+      activeInsertion: { imageId: 'image:active', low: 3, high: 4 },
+      sortedTopId: 'image:first',
+      sortedBottomId: 'image:second'
+    });
+    expect(save).toHaveBeenCalledOnceWith(true);
+  });
+});
 
 describe('Group Manager layout', () => {
   it('shows new thumbnails at the right edge and preserves a manual scroll offset', async () => {
