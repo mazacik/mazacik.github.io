@@ -55,9 +55,8 @@ export class ImageTournamentComponent {
   public readonly consistencyPool = computed(() => {
     const sort = this.stateService.imageSort;
     sort.stateVersion();
-    const unchecked = sort.uncheckedRankedImageIds;
     const matching = this.matchingSubjectIds();
-    return matching ? unchecked.filter(id => matching.has(id)) : unchecked;
+    return matching ? sort.rankedImageIds.filter(id => matching.has(id)) : sort.rankedImageIds;
   });
   private readonly mobileComparisonMediaQuery: string = '(max-width: 799px) and (orientation: portrait)';
 
@@ -158,6 +157,7 @@ export class ImageTournamentComponent {
     }
 
     this.stateService.imageSort.answer(winnerSubjectId);
+    this.comparisonContainer?.nativeElement.querySelectorAll<HTMLElement>('.side-column').forEach(column => column.scrollTop = 0);
     this.persistSortState();
     this.refreshComparisonRelations();
   }

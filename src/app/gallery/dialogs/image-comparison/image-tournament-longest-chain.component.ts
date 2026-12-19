@@ -1,6 +1,5 @@
-import { Component, ElementRef, HostListener, Injector, NgZone, afterNextRender, afterRenderEffect, inject, output, viewChild } from '@angular/core';
+import { Component, ElementRef, HostListener, Injector, NgZone, afterNextRender, afterRenderEffect, inject, viewChild } from '@angular/core';
 import { ApplicationService } from 'src/app/shared/services/application.service';
-import { ConsistencyMarker } from 'src/app/shared/classes/binary-insertion-sort.class';
 import { GalleryImage } from 'src/app/gallery/models/gallery-image.class';
 import { FilterService } from '../../services/filter.service';
 import { GallerySerializationService } from '../../services/gallery-serialization.service';
@@ -16,9 +15,6 @@ import { RankedImageSrcDirective } from './ranked-image-src.directive';
   styleUrls: ['./image-tournament-longest-chain.component.scss']
 })
 export class ImageTournamentLongestChainComponent {
-  protected readonly sortUtils = GallerySortUtils;
-  public readonly viewPair = output<[GalleryImage, GalleryImage]>();
-  public firstPick: GalleryImage | null = null;
   private readonly mainRow = viewChild<ElementRef<HTMLElement>>('mainRow');
   private readonly navigator = viewChild<ElementRef<HTMLElement>>('navigator');
   private readonly injector = inject(Injector);
@@ -224,30 +220,12 @@ export class ImageTournamentLongestChainComponent {
     this.stateService.fullscreenImage.set(image);
   }
 
-  protected pickForPair(image: GalleryImage, visibleImages: GalleryImage[]): void {
-    const first = this.firstPick;
-    if (first && first !== image && visibleImages.includes(first)) {
-      this.stopMotion();
-      this.firstPick = null;
-      this.viewPair.emit([first, image]);
-    } else {
-      this.firstPick = first === image ? null : image;
-    }
-  }
-
-  protected toggleMarker(marker: ConsistencyMarker, subjectId: string): void {
-    this.stateService.imageSort.toggleConsistencyMarker(marker, subjectId);
-    this.stateService.sortState = this.stateService.imageSort.getState();
-    this.serializationService.save(true);
-  }
-
   protected moveImageToPending(image: GalleryImage, event: MouseEvent): void {
     event.preventDefault();
     event.stopPropagation();
     if (!image) return;
 
     this.stateService.imageSort.moveRankedImageToPending(GallerySortUtils.getSortSubjectId(image));
-    if (image === this.firstPick) this.firstPick = null;
     this.stateService.sortState = this.stateService.imageSort.getState();
     this.serializationService.save(true);
   }

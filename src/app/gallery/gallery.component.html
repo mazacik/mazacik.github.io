@@ -11,25 +11,7 @@
       [matchingImages]="filterService.comparison.hasCriteria() && comparing && (tournamentSubview === 'comparison' || tournament.consistencyChecksOnly) ? filterService.comparison.images() : null"
       [class.transparent]="tournamentSubview != 'comparison'"></app-image-tournament>
     @if (rankingOpened) {
-      <app-image-tournament-longest-chain [class.transparent]="tournamentSubview != 'chain'"
-        (viewPair)="rankedPair = $event" [inert]="!!rankedPair" [style.visibility]="rankedPair ? 'hidden' : null"></app-image-tournament-longest-chain>
-      @if (rankedPair) {
-        <div class="ranked-pair" role="group" aria-label="Side-by-side images">
-          @for (image of rankedPair; track $index) {
-            @let preview = image.thumbnailLink || image.contentLink;
-            <div class="ranked-pair-pane">
-              <app-image role="img" [attr.aria-label]="image.name || 'Ranked image'" [inspectImage]="image"
-                [src]="applicationService.reduceDataUsage ? preview : image.contentLink || preview" [placeholderSrc]="preview"
-                [sourceWidth]="image.imageMediaMetadata?.width" [sourceHeight]="image.imageMediaMetadata?.height" />
-              <app-comparison-group-navigation [image]="image" [filtered]="filterService.comparison.hasCriteria()"
-                (imageChange)="rankedPair[$index] = $event" />
-            </div>
-            @if ($first) {
-              <div class="v-separator" aria-hidden="true"></div>
-            }
-          }
-        </div>
-      }
+      <app-image-tournament-longest-chain [class.transparent]="tournamentSubview != 'chain'"></app-image-tournament-longest-chain>
     }
   </div>
   <div class="fullscreen-container glass-effect" [class.transparent]="!stateService.fullscreenImage()">

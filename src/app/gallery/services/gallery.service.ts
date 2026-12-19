@@ -95,8 +95,6 @@ export class GalleryService {
       const replaceGroupId = (id: string) => id === removedSortSubjectId ? survivorId : id;
       const active = previousSortState.activeInsertion;
       nextSortState = {
-        sortedTopId: replaceGroupId(previousSortState.sortedTopId),
-        sortedBottomId: replaceGroupId(previousSortState.sortedBottomId),
         rankedImageIds: previousSortState.rankedImageIds.map(replaceGroupId),
         pendingImageIds: previousSortState.pendingImageIds.map(replaceGroupId),
         activeInsertion: active && { ...active, imageId: replaceGroupId(active.imageId) }

@@ -37,7 +37,7 @@ describe('removing a gallery image', () => {
   it('keeps the same rank as first members are deleted or archived, down to one image', async () => {
     const first = image('first'), second = image('second'), last = image('last');
     const activeInsertion = { imageId: 'image:active', low: 1, high: 2 };
-    const sort = { rankedImageIds: ['image:higher', 'group:set', 'image:lower'], pendingImageIds: [], activeInsertion, sortedTopId: 'group:set' };
+    const sort = { rankedImageIds: ['image:higher', 'group:set', 'image:lower'], pendingImageIds: [], activeInsertion };
     start([first, second, last], sort);
 
     await gallery.delete(first, false, false);
@@ -46,7 +46,7 @@ describe('removing a gallery image', () => {
 
     await gallery.delete(second, true, false);
     expect(state.imageGroups.length).toBe(0);
-    expect(state.sortState).toEqual({ ...sort, rankedImageIds: ['image:higher', 'image:last', 'image:lower'], sortedTopId: 'image:last' });
+    expect(state.sortState).toEqual({ ...sort, rankedImageIds: ['image:higher', 'image:last', 'image:lower'] });
   });
 
   it('continues a partially ranked group with the surviving image', async () => {

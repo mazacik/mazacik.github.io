@@ -48,42 +48,6 @@ describe('comparison results', () => {
     nav = fixture.nativeElement.querySelector('.rank-navigator');
   });
 
-  it('sets, moves and clears checkmark buttons with small corner chevrons matching the reorder buttons', () => {
-    const marker = (index: number, side: string) => row.children[index].querySelector<HTMLButtonElement>('.sorted-' + side);
-    const top = marker(0, 'top');
-    const bottom = marker(0, 'bottom');
-    for (const button of [top, bottom]) {
-      expect(button.classList).toContain('fa-check');
-      const chevron = button.querySelector('.action-badge');
-      const reorder = row.children[1].querySelector(button === top ? '.ranking-action-earlier' : '.ranking-action-later');
-      const glyph = getComputedStyle(chevron, '::before');
-      const reorderGlyph = getComputedStyle(reorder, '::before');
-      expect(glyph.content).toBe(reorderGlyph.content);
-      expect(glyph.transform).toBe(reorderGlyph.transform);
-      expect(parseFloat(getComputedStyle(chevron).fontSize)).toBeLessThan(parseFloat(getComputedStyle(button).fontSize));
-      const badge = chevron.getBoundingClientRect();
-      const bounds = button.getBoundingClientRect();
-      expect(badge.left + badge.width / 2).toBeGreaterThan(bounds.left + bounds.width / 2);
-      expect(badge.top + badge.height / 2).toBeLessThan(bounds.top + bounds.height / 2);
-    }
-
-    top.click();
-    bottom.click();
-    fixture.detectChanges();
-    expect(top.getAttribute('aria-pressed')).toBe('true');
-    expect(bottom.getAttribute('aria-pressed')).toBe('true');
-    marker(1, 'top').click();
-    fixture.detectChanges();
-    expect(top.getAttribute('aria-pressed')).toBe('false');
-    expect(state.sortState.sortedTopId).toBe('image:1');
-    bottom.click();
-    fixture.detectChanges();
-    expect(bottom.getAttribute('aria-pressed')).toBe('false');
-    expect(state.sortState.sortedBottomId).toBeUndefined();
-    expect(state.imageSort.rankedImageIds[0]).toBe('image:0');
-    expect(TestBed.inject(GallerySerializationService).save).toHaveBeenCalledWith(true);
-  });
-
   it('jumps straight to the chosen entry in the filtered ranking', () => {
     filterByIndex(i => i % 2 === 0);
     fixture.detectChanges();

@@ -97,8 +97,6 @@ export class GroupManagerComponent extends DialogContentBase<void, {}> implement
       state.pendingImageIds.push(...memberIds);
     } else {
       state.rankedImageIds.splice(rank, 1, ...memberIds);
-      if (state.sortedTopId === groupSubjectId) state.sortedTopId = memberIds.at(-1);
-      if (state.sortedBottomId === groupSubjectId) state.sortedBottomId = memberIds[0];
 
       // Move insertion boundaries after the replaced rank by the change in ranked length.
       const active = state.activeInsertion;
