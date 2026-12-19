@@ -64,24 +64,10 @@ describe('BinaryInsertionSort direct placement', () => {
     expect(sort.placeActiveInsertion('next', 0)).toBeFalse();
   });
 
-  it('restores inclusive markers and follows their subjects through ranking changes', () => {
-    sort.toggleConsistencyMarker('sortedTopId', 'a');
-    expect(sort.uncheckedRankedImageIds).toEqual(['b', 'c']);
-    sort.toggleConsistencyMarker('sortedBottomId', 'c');
-    const saved = sort.getState();
+  it('preserves ranking progress when loading a save with obsolete range limits', () => {
+    const progress = sort.getState();
+    const saved = { ...progress, sortedTopId: 'a', sortedBottomId: 'c' };
     sort.start(['a', 'b', 'c', 'active', 'next'], saved);
-    expect(sort.uncheckedRankedImageIds).toEqual(['b']);
-    sort.placeActiveInsertion('active', 0);
-    expect(sort.uncheckedRankedImageIds).toEqual(['b']);
-    sort.swapRankedImages('a', 'c');
-    expect(sort.uncheckedRankedImageIds).toEqual([]);
-    sort.toggleConsistencyMarker('sortedBottomId', 'a');
-    expect(sort.uncheckedRankedImageIds).toEqual([]);
-    sort.removeImageId('a');
-    expect(sort.getState().sortedTopId).toBeUndefined();
-    expect(sort.getState().sortedBottomId).toBeUndefined();
-    sort.toggleConsistencyMarker('sortedBottomId', 'b');
-    sort.moveRankedImageToPending('b');
-    expect(sort.getState().sortedBottomId).toBeUndefined();
+    expect(sort.getState()).toEqual(progress);
   });
 });

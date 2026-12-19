@@ -1,6 +1,5 @@
 import { Component, DestroyRef, ElementRef, Injector, OnDestroy, OnInit, ViewChild, afterNextRender, effect, inject } from '@angular/core';
 import { KeyboardShortcutTarget } from '../shared/classes/keyboard-shortcut-target.interface';
-import { ImageComponent } from '../shared/components/image/image.component';
 import { ApplicationSettingsComponent } from '../shared/dialogs/application-settings/application-settings.component';
 import { ApplicationService, HeaderAction, HeaderSection } from '../shared/services/application.service';
 import { DialogService } from '../shared/services/dialog.service';
@@ -12,8 +11,6 @@ import { FullscreenComponent } from './components/fullscreen/fullscreen.componen
 import { MasonryComponent } from './components/masonry/masonry.component';
 import { TaggerComponent } from './components/tagger/tagger.component';
 import { GalleryFeatures } from './constants/gallery-features';
-import { ComparisonGroupNavigationComponent } from './dialogs/image-comparison/comparison-group-navigation.component';
-import { InspectImageDirective } from './dialogs/image-comparison/inspect-image.directive';
 import { ImageTournamentLongestChainComponent } from './dialogs/image-comparison/image-tournament-longest-chain.component';
 import { ImageTournamentComponent } from './dialogs/image-comparison/image-tournament.component';
 import { GalleryImage } from './models/gallery-image.class';
@@ -27,9 +24,6 @@ import { GallerySortUtils } from './utils/gallery-sort.utils';
   selector: 'app-gallery',
   imports: [
     FilterComponent,
-    ImageComponent,
-    ComparisonGroupNavigationComponent,
-    InspectImageDirective,
     MasonryComponent,
     ImageTournamentComponent,
     ImageTournamentLongestChainComponent,
@@ -55,7 +49,6 @@ export class GalleryComponent implements KeyboardShortcutTarget, OnInit, OnDestr
 
   protected tournamentSubview: 'comparison' | 'chain' = 'comparison';
   protected rankingOpened = false;
-  protected rankedPair: [GalleryImage, GalleryImage] | null = null;
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
   protected comparisonFilterOpen = false;
@@ -125,10 +118,6 @@ export class GalleryComponent implements KeyboardShortcutTarget, OnInit, OnDestr
   }
 
   processKeyboardShortcut(event: KeyboardEvent): void {
-    if (event.code === 'Escape' && this.rankedPair && !this.stateService.fullscreenImage()) {
-      this.rankedPair = null;
-      return;
-    }
     if (this.stateService.fullscreenImage()) {
       switch (event.code) {
         case 'Escape':
@@ -179,7 +168,6 @@ export class GalleryComponent implements KeyboardShortcutTarget, OnInit, OnDestr
         if (this.viewMode === 'masonry') {
           return 'Open Comparison';
         }
-        if (this.rankedPair) return 'Back to Results';
         return this.tournamentSubview === 'chain' ? 'Back to Comparison' : 'Back to Gallery';
       },
       classes: () => this.viewMode === 'tournament' ? 'fa-solid fa-arrow-left' : 'fa-solid fa-code-compare',
@@ -191,11 +179,6 @@ export class GalleryComponent implements KeyboardShortcutTarget, OnInit, OnDestr
           return;
         }
         if (this.tournamentSubview === 'chain') {
-          if (this.rankedPair) {
-            this.rankedPair = null;
-            return;
-          }
-          if (this.ranking) this.ranking.firstPick = null;
           this.tournamentSubview = 'comparison';
           return;
         }

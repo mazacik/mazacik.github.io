@@ -416,7 +416,7 @@ describe('Comparison header layout', () => {
     }
   });
 
-  it('counts filtered ranked entries between the markers only while viewing consistency checks', async () => {
+  it('counts all filtered ranked entries in consistency checks and results', async () => {
     await TestBed.configureTestingModule({
       imports: [GalleryComponent, HeaderComponent],
       providers: [
@@ -447,7 +447,7 @@ describe('Comparison header layout', () => {
     state.imageGroups.push(group);
     state.sortState = {
       rankedImageIds: ['image:top', 'group:pair', 'image:middle', 'image:bottom'],
-      sortedTopId: 'image:top', sortedBottomId: 'image:bottom', pendingImageIds: ['image:pending'], activeInsertion: null
+      pendingImageIds: ['image:pending'], activeInsertion: null
     };
     const filter = TestBed.inject(FilterService).comparison;
     filter.updateFilters();
@@ -455,19 +455,17 @@ describe('Comparison header layout', () => {
     click('Open Comparison');
     expect(count()).toBe('6');
     click('Consistency Checks Only');
-    expect(count()).toBe('2');
+    expect(count()).toBe('4');
     filter.favoritesFilter.state = 1;
     filter.updateFilters();
     render();
-    expect(count()).toBe('1');
+    expect(count()).toBe('3');
     click('Open Ranking');
     const row = gallery.nativeElement.querySelector('.longest-chain');
     expect(row.children.length).toBe(3);
     expect(count()).toBe(String(row.children.length));
-    row.children[1].querySelector('.sorted-top').click();
-    render();
     click('Back to Comparison');
-    expect(count()).toBe('0');
+    expect(count()).toBe('3');
     click('Resume Ranking');
     expect(count()).toBe('5');
     click('Open Ranking');
@@ -479,126 +477,6 @@ describe('Comparison header layout', () => {
     render();
     expect(row.children.length).toBe(3);
     expect(count()).toBe(String(row.children.length));
-  });
-
-  it('views two Results images side by side and returns to the same ranking position', async () => {
-    await TestBed.configureTestingModule({
-      imports: [GalleryComponent, HeaderComponent],
-      providers: [
-        { provide: GallerySerializationService, useValue: { processData: async () => {}, save() {} } },
-        { provide: GalleryGoogleDriveService, useValue: {} },
-        { provide: GalleryService, useValue: {} }
-      ]
-    }).compileComponents();
-    const state = TestBed.inject(GalleryStateService);
-    state.filterVisible = false;
-    state.images.push(...Array.from({ length: 14 }, (_, i) => Object.assign(new GalleryImage(), {
-      id: String(i), name: `Image ${i}`, mimeType: 'image/gif', aspectRatio: 1, tags: [], heart: true,
-      thumbnailLink: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='
-    })));
-    const ids = state.images.map(image => 'image:' + image.id);
-    for (const index of [3, 9]) {
-      const original = state.images[index];
-      const excluded = Object.assign(new GalleryImage(), original, { id: original.id + '-excluded', heart: false });
-      const other = Object.assign(new GalleryImage(), original, { id: original.id + '-other', name: original.name + ' alternate' });
-      const group = { id: original.id, images: [original, excluded, other] };
-      group.images.forEach(member => member.group = group);
-      state.images.push(excluded, other);
-      state.imageGroups.push(group);
-      ids[index] = 'group:' + group.id;
-    }
-    const gallery = TestBed.createComponent(GalleryComponent);
-    const header = TestBed.createComponent(HeaderComponent);
-    gallery.nativeElement.style.cssText = 'width:100vw;height:480px';
-    document.body.append(gallery.nativeElement);
-    const render = () => { gallery.detectChanges(); header.detectChanges(); };
-    const action = (title: string) => header.nativeElement.querySelector(`[title="${title}"]`).click();
-    render();
-    await gallery.whenStable();
-    const filter = TestBed.inject(FilterService).comparison;
-    filter.favoritesFilter.state = 1;
-    filter.updateFilters();
-    state.sortState = { rankedImageIds: ids.slice(0, -1), pendingImageIds: [], activeInsertion: { imageId: ids[13], low: 0, high: 13 } };
-    render();
-    action('Open Comparison');
-    render();
-    action('Open Ranking');
-    render();
-    const ranking = gallery.debugElement.query(By.directive(ImageTournamentLongestChainComponent));
-    const row: HTMLElement = ranking.nativeElement.querySelector('.longest-chain');
-    const nav: HTMLElement = ranking.nativeElement.querySelector('.rank-navigator');
-    const pick = (index: number) => row.children[index].querySelector<HTMLButtonElement>('.compare-pick');
-    ranking.componentInstance.scrollToSubject(ids[3]);
-    const compareBounds = pick(3).getBoundingClientRect();
-    const removeBounds = row.children[3].querySelector('.rank-again-button').getBoundingClientRect();
-    expect(compareBounds.width).toBe(removeBounds.width);
-    expect(compareBounds.top).toBe(removeBounds.top);
-    expect(compareBounds.left).toBeLessThan(removeBounds.left);
-    pick(3).click();
-    render();
-    expect(header.nativeElement.textContent).not.toContain('Choose a second image');
-    expect(pick(3).getAttribute('aria-pressed')).toBe('true');
-    pick(3).click();
-    render();
-    expect(pick(3).getAttribute('aria-pressed')).toBe('false');
-    pick(3).click();
-    ranking.componentInstance.scrollToSubject(ids[9]);
-    const position = () => nav ? [row.scrollLeft, nav.scrollLeft] : [row.parentElement.scrollTop];
-    const before = position();
-    expect(before[0]).toBeGreaterThan(0);
-    pick(9).click();
-    render();
-    await new Promise(requestAnimationFrame);
-    const panels = Array.from(gallery.nativeElement.querySelectorAll('.ranked-pair app-image')) as HTMLElement[];
-    expect(panels.map(panel => panel.getAttribute('aria-label'))).toEqual(['Image 3', 'Image 9']);
-    const divider = gallery.nativeElement.querySelector('.ranked-pair > .v-separator') as HTMLElement;
-    const line = divider.getBoundingClientRect();
-    const left = panels[0].getBoundingClientRect();
-    const right = panels[1].getBoundingClientRect();
-    expect(getComputedStyle(divider).borderRightStyle).toBe('solid');
-    expect(line.width).toBe(1);
-    expect(line.height).toBeGreaterThan(0);
-    expect(line.height).toBe(left.height);
-    expect(line.left).toBe(left.right);
-    expect(line.right).toBe(right.left);
-    expect(Math.abs(left.width - right.width)).toBeLessThan(1);
-    expect(ranking.nativeElement.inert).toBeTrue();
-    expect(state.fullscreenImage()).toBeNull();
-    const panes = gallery.nativeElement.querySelectorAll('.ranked-pair-pane') as NodeListOf<HTMLElement>;
-    const step = (pane: number, title: string) => {
-      panes[pane].querySelector<HTMLButtonElement>(`[title="${title} Group Image"]`).click();
-      render();
-    };
-    step(0, 'Next');
-    step(1, 'Previous');
-    expect(panels.map(panel => panel.getAttribute('aria-label'))).toEqual(['Image 3 alternate', 'Image 9 alternate']);
-    step(0, 'Next');
-    expect(panels[0].getAttribute('aria-label')).toBe('Image 3');
-    const rightClick = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 });
-    panels[1].dispatchEvent(rightClick);
-    render();
-    expect(rightClick.defaultPrevented).toBeTrue();
-    expect(state.fullscreenImage().id).toBe('9-other');
-    action('Close Fullscreen');
-    render();
-    expect(panels[1].getAttribute('aria-label')).toBe('Image 9 alternate');
-    panels[0].dispatchEvent(new Event('touchstart'));
-    await new Promise(resolve => setTimeout(resolve, 550));
-    panels[0].dispatchEvent(new Event('touchend'));
-    render();
-    expect(state.fullscreenImage().id).toBe('3');
-    action('Close Fullscreen');
-    render();
-    action('Back to Results');
-    render();
-    await new Promise(requestAnimationFrame);
-    expect(gallery.nativeElement.querySelector('.ranked-pair')).toBeNull();
-    expect(ranking.nativeElement.inert).toBeFalse();
-    expect(position()).toEqual(before);
-    expect(state.imageSort.rankedImageIds).toEqual(ids.slice(0, -1));
-    row.children[9].querySelector<HTMLElement>('.ranking-action-earlier').click();
-    render();
-    expect(state.imageSort.rankedImageIds[8]).toBe(ids[9]);
   });
 
   it('preserves a scrolled Masonry grid across Comparison and its filter panel', async () => {

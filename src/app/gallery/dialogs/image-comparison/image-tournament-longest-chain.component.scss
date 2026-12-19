@@ -74,11 +74,6 @@
   right: variables.$gap-1;
 }
 
-.compare-pick {
-  top: variables.$gap-1;
-  left: variables.$gap-1;
-}
-
 .ranking-action {
   top: 50%;
   transform: translateY(-50%);
@@ -92,7 +87,7 @@
   right: variables.$gap-1;
 }
 
-.chain-segment:is(.hovered, :focus-within) > .icon-button, .chain-segment > .icon-button.active {
+.chain-segment.hovered > .icon-button {
   opacity: 1;
   pointer-events: auto;
 }
@@ -186,7 +181,7 @@
       transform: translateX(-50%);
     }
 
-    .rank-direction::before { transform: rotate(90deg); }
+    .ranking-action::before { transform: rotate(90deg); }
 
     .ranking-action-earlier { top: variables.$gap-1; }
     .ranking-action-later {

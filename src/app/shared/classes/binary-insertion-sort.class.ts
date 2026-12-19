@@ -11,11 +11,7 @@ export interface SortState {
   rankedImageIds: string[];
   pendingImageIds: string[];
   activeInsertion: ActiveInsertion | null;
-  sortedTopId?: string;
-  sortedBottomId?: string;
 }
-
-export type ConsistencyMarker = 'sortedTopId' | 'sortedBottomId';
 
 export interface SortOverlayIds {
   winners: string[];
@@ -44,20 +40,6 @@ export class BinaryInsertionSort {
 
   public get rankedImageIds(): string[] {
     return this.state.rankedImageIds;
-  }
-
-  public get uncheckedRankedImageIds(): string[] {
-    const { rankedImageIds, sortedTopId, sortedBottomId } = this.state;
-    if (!sortedTopId && !sortedBottomId) return rankedImageIds;
-    return rankedImageIds.slice(sortedTopId ? rankedImageIds.indexOf(sortedTopId) + 1 : 0,
-      sortedBottomId ? rankedImageIds.indexOf(sortedBottomId) : undefined);
-  }
-
-  public toggleConsistencyMarker(marker: ConsistencyMarker, imageId: string): void {
-    if (!this.state.rankedImageIds.includes(imageId)) return;
-    if (this.state[marker] === imageId) delete this.state[marker];
-    else this.state[marker] = imageId;
-    this.notify();
   }
 
   public get pendingImageIds(): string[] {
@@ -175,7 +157,6 @@ export class BinaryInsertionSort {
     }
 
     if (this.removeFromArray(this.state.rankedImageIds, imageId)) {
-      this.clearConsistencyMarkersFor(imageId);
       this.restartActiveInsertion();
       changed = true;
     }
@@ -232,7 +213,6 @@ export class BinaryInsertionSort {
       return;
     }
 
-    this.clearConsistencyMarkersFor(imageId);
     if (this.state.activeInsertion?.imageId !== imageId && !this.state.pendingImageIds.includes(imageId)) {
       this.insertAtRandomPendingPosition(imageId);
     }
@@ -349,19 +329,11 @@ export class BinaryInsertionSort {
     pendingImageIds.forEach(id => usedIds.add(id));
 
     const missingIds = this.imageIds.filter(id => !usedIds.has(id));
-    const normalized: SortState = {
+    return {
       rankedImageIds,
       pendingImageIds: missingIds.length ? ArrayUtils.shuffle([...pendingImageIds, ...missingIds]) : pendingImageIds,
       activeInsertion
     };
-    if (rankedImageIds.includes(state?.sortedTopId)) normalized.sortedTopId = state.sortedTopId;
-    if (rankedImageIds.includes(state?.sortedBottomId)) normalized.sortedBottomId = state.sortedBottomId;
-    return normalized;
-  }
-
-  private clearConsistencyMarkersFor(imageId: string): void {
-    if (this.state.sortedTopId === imageId) delete this.state.sortedTopId;
-    if (this.state.sortedBottomId === imageId) delete this.state.sortedBottomId;
   }
 
   private restartActiveInsertion(): void {

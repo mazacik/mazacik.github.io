@@ -32,9 +32,7 @@ describe('Group Manager ranking', () => {
     state.imageSort.start(GallerySortUtils.getSortableSubjectIds(state.images, state.imageGroups), {
       rankedImageIds: ['image:higher', 'group:group', 'image:lower'],
       pendingImageIds: ['image:pending'],
-      activeInsertion: { imageId: 'image:active', low: 2, high: 3 },
-      sortedTopId: 'group:group',
-      sortedBottomId: 'group:group'
+      activeInsertion: { imageId: 'image:active', low: 2, high: 3 }
     });
     const fixture = TestBed.createComponent(GroupManagerComponent);
     fixture.componentInstance.inputs = { sourceGroup: group };
@@ -50,9 +48,7 @@ describe('Group Manager ranking', () => {
     expect(state.sortState).toEqual({
       rankedImageIds: ['image:higher', 'image:second', 'image:first', 'image:lower'],
       pendingImageIds: ['image:pending'],
-      activeInsertion: { imageId: 'image:active', low: 3, high: 4 },
-      sortedTopId: 'image:first',
-      sortedBottomId: 'image:second'
+      activeInsertion: { imageId: 'image:active', low: 3, high: 4 }
     });
     expect(save).toHaveBeenCalledOnceWith(true);
   });
