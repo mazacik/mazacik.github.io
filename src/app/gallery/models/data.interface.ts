@@ -18,12 +18,6 @@ export interface Data {
   bookmarksFilter: number;
   filterGroups: number;
   invertTagFilters?: boolean;
-  comparisonFilter?: {
-    favorites: number;
-    bookmarks: number;
-    groups: number;
-    invertTags: boolean;
-  };
 
   sortState: SortState;
 

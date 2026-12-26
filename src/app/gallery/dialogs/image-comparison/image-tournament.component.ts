@@ -1,5 +1,4 @@
-import { Component, ElementRef, HostListener, ViewChild, computed, effect, input, output, viewChildren } from '@angular/core';
-import { GoogleFileUtils } from 'src/app/shared/utils/google-file.utils';
+import { Component, ElementRef, HostListener, ViewChild, effect, output, viewChildren } from '@angular/core';
 import { GalleryImage } from 'src/app/gallery/models/gallery-image.class';
 import { ImageComponent } from 'src/app/shared/components/image/image.component';
 import { GalleryUtils } from '../../../shared/utils/gallery.utils';
@@ -46,18 +45,7 @@ export class ImageTournamentComponent {
   private consistencyCheck: ImageRankingConsistencyCheck | null = null;
   private consistencyWarningOpen: boolean = false;
   public consistencyChecksOnly = false;
-  public readonly matchingImages = input<GalleryImage[] | null>(null);
   public readonly showInRanking = output<string>();
-  private readonly matchingSubjectIds = computed(() => {
-    const images = this.matchingImages();
-    return images ? new Set(images.filter(GoogleFileUtils.isImage).map(image => GallerySortUtils.getSortSubjectId(image))) : null;
-  });
-  public readonly consistencyPool = computed(() => {
-    const sort = this.stateService.imageSort;
-    sort.stateVersion();
-    const matching = this.matchingSubjectIds();
-    return matching ? sort.rankedImageIds.filter(id => matching.has(id)) : sort.rankedImageIds;
-  });
   private readonly mobileComparisonMediaQuery: string = '(max-width: 799px) and (orientation: portrait)';
 
   constructor(
@@ -244,6 +232,18 @@ export class ImageTournamentComponent {
     return this.consistencyCheck ? this.lowerRankedSubjectId(this.consistencyCheck) : GallerySortUtils.getSortSubjectId(this.comparison?.[1]);
   }
 
+  public retryRankedImage(image: GalleryImage): boolean {
+    if (!this.stateService.imageSort.retryRankedImage(GallerySortUtils.getSortSubjectId(image))) return false;
+
+    this.consistencyChecksOnly = false;
+    this.clearConsistencyCheck();
+    this.resetMobileComparisonPage();
+    this.comparison = null;
+    this.persistSortState();
+    this.refreshComparisonRelations();
+    return true;
+  }
+
   public resetActiveImage(): void {
     this.clearLongPressTimer();
     this.clearConsistencyCheck();
@@ -303,21 +303,14 @@ export class ImageTournamentComponent {
 
   public refreshComparisonRelations(): void {
     if (this.stateService.viewMode === 'masonry') return;
-    const eligible = this.matchingSubjectIds();
-    if (eligible && !this.consistencyCheck && !this.consistencyChecksOnly && this.stateService.imageSort.selectMatchingPendingImage(eligible)) {
-      this.stateService.sortState = this.stateService.imageSort.getState();
-      this.serializationService.save();
-    }
     const activeId = this.stateService.imageSort.activeInsertion?.imageId;
     this.rowActiveImage = activeId ? GallerySortUtils.resolveSubjectImage(activeId, this.stateService.images, this.stateService.imageGroups) : null;
-    if (eligible) this.rowActiveImage = GallerySortUtils.getMatchingRepresentative(this.rowActiveImage) ?? null;
     const rankedIds = this.stateService.imageSort.rankedImageIds;
     if (this.consistencyChecksOnly) {
-      const pool = this.consistencyPool();
-      if (this.consistencyCheck?.comparisonSubjectIds.some(id => !pool.includes(id))) {
+      if (this.consistencyCheck?.comparisonSubjectIds.some(id => !rankedIds.includes(id))) {
         this.clearConsistencyCheck();
       }
-      this.consistencyCheck ??= ImageRankingConsistencyUtils.createCheck(pool);
+      this.consistencyCheck ??= ImageRankingConsistencyUtils.createCheck(rankedIds);
     }
     if (this.isRankedRowMode) {
       const subjects = rankedIds.map(id => ({ id, image: GallerySortUtils.resolveSubjectImage(id, this.stateService.images, this.stateService.imageGroups) ?? null }));
@@ -353,19 +346,14 @@ export class ImageTournamentComponent {
       return null;
     }
 
-    const filterActive = this.matchingImages() !== null;
-    const activeImage = this.resolveComparisonImage(comparisonIds[0], this.comparison?.[0], filterActive);
-    const opponentImage = this.resolveComparisonImage(comparisonIds[1], this.comparison?.[1], filterActive && !!this.consistencyCheck);
+    const activeImage = this.resolveComparisonImage(comparisonIds[0], this.comparison?.[0]);
+    const opponentImage = this.resolveComparisonImage(comparisonIds[1], this.comparison?.[1]);
     return activeImage && opponentImage ? [activeImage, opponentImage] : null;
   }
 
-  private resolveComparisonImage(subjectId: string, displayed: GalleryImage | undefined, filtered: boolean): GalleryImage | undefined {
+  private resolveComparisonImage(subjectId: string, displayed?: GalleryImage): GalleryImage {
     const image = GallerySortUtils.resolveSubjectImage(subjectId, this.stateService.images, this.stateService.imageGroups);
-    if (displayed && image?.group?.images.includes(displayed)
-      && (!filtered || (displayed.passesComparisonFilter && GoogleFileUtils.isImage(displayed)))) {
-      return displayed;
-    }
-    return filtered ? GallerySortUtils.getMatchingRepresentative(image) : image;
+    return image?.group?.images.includes(displayed) ? displayed : image;
   }
 
   private isMobileComparisonLayout(): boolean {

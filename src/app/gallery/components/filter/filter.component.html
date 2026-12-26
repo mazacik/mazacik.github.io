@@ -49,14 +49,14 @@
               role="option"
               [class.search-focused]="tag === focusedTag"
               [attr.aria-selected]="tag === focusedTag"
-              [filter]="filter" [tag]="tag"
+              [tag]="tag"
               [showFullName]="true"
               [flatMode]="true"></app-filter-row>
           }
         </div>
       } @else {
         @for (tag of tagService.getRootTags(); track tag.id) {
-          <app-filter-row [filter]="filter" [tag]="tag"></app-filter-row>
+          <app-filter-row [tag]="tag"></app-filter-row>
         }
       }
     </div>
@@ -92,19 +92,17 @@
         <i class="action-badge fa-solid fa-xmark" aria-hidden="true"></i>
       </button>
     </div>
-    @if (filter === filterService.masonry) {
-      <div class="flex gap">
-        <div class="v-separator"></div>
-        <button type="button" class="icon-button badged-action" title="Create Tag" aria-label="Create Tag" (click)="tagService.openTagCreate()">
-          <i class="fa-solid fa-tag" aria-hidden="true"></i>
-          <i class="action-badge fa-solid fa-plus" aria-hidden="true"></i>
-        </button>
-        <button type="button" class="icon-button badged-action" title="Create Tag Group" aria-label="Create Tag Group" (click)="tagService.openTagGroupCreate()">
-          <i class="fa-solid fa-folder" aria-hidden="true"></i>
-          <i class="action-badge fa-solid fa-plus" aria-hidden="true"></i>
-        </button>
-      </div>
-    }
+    <div class="flex gap">
+      <div class="v-separator"></div>
+      <button type="button" class="icon-button badged-action" title="Create Tag" aria-label="Create Tag" (click)="tagService.openTagCreate()">
+        <i class="fa-solid fa-tag" aria-hidden="true"></i>
+        <i class="action-badge fa-solid fa-plus" aria-hidden="true"></i>
+      </button>
+      <button type="button" class="icon-button badged-action" title="Create Tag Group" aria-label="Create Tag Group" (click)="tagService.openTagGroupCreate()">
+        <i class="fa-solid fa-folder" aria-hidden="true"></i>
+        <i class="action-badge fa-solid fa-plus" aria-hidden="true"></i>
+      </button>
+    </div>
   </div>
 </div>
 <div class="v-separator desktop-only"></div>

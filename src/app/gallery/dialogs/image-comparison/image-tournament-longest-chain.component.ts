@@ -1,7 +1,6 @@
-import { Component, ElementRef, HostListener, Injector, NgZone, afterNextRender, afterRenderEffect, inject, viewChild } from '@angular/core';
+import { Component, ElementRef, HostListener, Injector, NgZone, afterNextRender, afterRenderEffect, computed, inject, output, viewChild } from '@angular/core';
 import { ApplicationService } from 'src/app/shared/services/application.service';
 import { GalleryImage } from 'src/app/gallery/models/gallery-image.class';
-import { FilterService } from '../../services/filter.service';
 import { GallerySerializationService } from '../../services/gallery-serialization.service';
 import { GalleryStateService } from '../../services/gallery-state.service';
 import { GallerySortUtils } from '../../utils/gallery-sort.utils';
@@ -15,6 +14,7 @@ import { RankedImageSrcDirective } from './ranked-image-src.directive';
   styleUrls: ['./image-tournament-longest-chain.component.scss']
 })
 export class ImageTournamentLongestChainComponent {
+  public readonly retryRequested = output<GalleryImage>();
   private readonly mainRow = viewChild<ElementRef<HTMLElement>>('mainRow');
   private readonly navigator = viewChild<ElementRef<HTMLElement>>('navigator');
   private readonly injector = inject(Injector);
@@ -29,12 +29,16 @@ export class ImageTournamentLongestChainComponent {
   private hoveredCard?: Element;
 
   protected lastMovedImageId?: string;
+  protected readonly rankedImages = computed(() => {
+    const { imageSort, images, imageGroups } = this.stateService;
+    imageSort.stateVersion();
+    return imageSort.rankedImageIds.map(id => GallerySortUtils.resolveSubjectImage(id, images, imageGroups)).filter(Boolean);
+  });
 
   constructor(
     protected applicationService: ApplicationService,
     private serializationService: GallerySerializationService,
     protected stateService: GalleryStateService,
-    protected filterService: FilterService,
     private zone: NgZone
   ) {
     afterRenderEffect(onCleanup => {
@@ -105,7 +109,7 @@ export class ImageTournamentLongestChainComponent {
 
   public scrollToSubject(subjectId: string): void {
     const row = this.mainRow()?.nativeElement;
-    const images = this.filterService.rankingResults();
+    const images = this.rankedImages();
     const index = images.findIndex(image => GallerySortUtils.getSortSubjectId(image) === subjectId);
     if (!row || index < 0) return;
     if (this.navigator()) {
@@ -230,11 +234,11 @@ export class ImageTournamentLongestChainComponent {
     this.serializationService.save(true);
   }
 
-  protected moveRankedImage(visibleImages: GalleryImage[], from: number, to: number, event: MouseEvent): void {
+  protected moveRankedImage(images: GalleryImage[], from: number, to: number, event: MouseEvent): void {
     event.preventDefault();
     event.stopPropagation();
-    const image = visibleImages[from];
-    const neighbor = visibleImages[to];
+    const image = images[from];
+    const neighbor = images[to];
     if (this.stateService.imageSort.swapRankedImages(GallerySortUtils.getSortSubjectId(image), GallerySortUtils.getSortSubjectId(neighbor))) {
       this.lastMovedImageId = image.id;
       this.animateSwap(from, to);

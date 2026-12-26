@@ -69,6 +69,11 @@
   pointer-events: none;
 }
 
+.retry-button {
+  top: variables.$gap-1;
+  right: variables.$button-height-small + variables.$gap-2;
+}
+
 .rank-again-button {
   top: variables.$gap-1;
   right: variables.$gap-1;
@@ -87,7 +92,8 @@
   right: variables.$gap-1;
 }
 
-.chain-segment.hovered > .icon-button {
+.chain-segment.hovered > .icon-button,
+.chain-segment > .icon-button:focus-visible {
   opacity: 1;
   pointer-events: auto;
 }

@@ -4,6 +4,7 @@ import { GalleryImage } from 'src/app/gallery/models/gallery-image.class';
 import { Delay } from 'src/app/shared/classes/delay.class';
 import { CreateDirective } from 'src/app/shared/directives/create.directive';
 import { ArrayUtils } from 'src/app/shared/utils/array.utils';
+import { GoogleFileUtils } from 'src/app/shared/utils/google-file.utils';
 import { ScreenUtils } from 'src/app/shared/utils/screen.utils';
 import { GalleryGroup } from '../../models/gallery-group.class';
 import { FilterService } from '../../services/filter.service';
@@ -101,15 +102,16 @@ export class MasonryComponent {
     }
   }
 
+  protected canAddToGroup(image: GalleryImage): boolean {
+    return !image.group && GoogleFileUtils.isStillImage(image);
+  }
+
   protected onImageClick(image: GalleryImage): void {
     const groupEditorGroup: GalleryGroup = this.stateService.groupEditorGroup;
     if (groupEditorGroup) {
-      if (image.group && groupEditorGroup != image.group) {
-        return;
+      if (this.canAddToGroup(image)) {
+        ArrayUtils.toggle(groupEditorGroup.images, image);
       }
-
-      // TODO check if editor out of bounds
-      ArrayUtils.toggle(groupEditorGroup.images, image);
       return;
     }
 

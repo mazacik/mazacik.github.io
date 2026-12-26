@@ -1,7 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, Input } from '@angular/core';
 import { Tag } from 'src/app/gallery/models/tag.class';
-import { GalleryImageFilter } from 'src/app/gallery/services/filter.service';
+import { FilterService } from 'src/app/gallery/services/filter.service';
 import { GallerySerializationService } from 'src/app/gallery/services/gallery-serialization.service';
 import { GalleryStateService } from 'src/app/gallery/services/gallery-state.service';
 import { GalleryService } from 'src/app/gallery/services/gallery.service';
@@ -16,10 +16,10 @@ import { TagService } from 'src/app/gallery/services/tag.service';
 export class FilterRowComponent {
 
   @Input() tag: Tag;
-  @Input({ required: true }) filter: GalleryImageFilter;
   @Input() showFullName: boolean = false;
   @Input() flatMode: boolean = false;
   constructor(
+    private filterService: FilterService,
     private tagService: TagService,
     private serializationService: GallerySerializationService,
     protected galleryService: GalleryService,
@@ -35,23 +35,22 @@ export class FilterRowComponent {
   }
 
   public activate(): void {
-    const selection = this.filter.forTag(this.tag);
-    selection.state = selection.state == 0 ? 1 : selection.state == 1 ? -1 : 0;
-    this.filter.updateFilters();
+    this.tag.state = this.tag.state == 0 ? 1 : this.tag.state == 1 ? -1 : 0;
+    this.filterService.updateFilters();
     this.serializationService.save();
   }
 
   protected getGroupFilterLabel(): string {
-    const selected = this.filter.forTag(this.tag).state;
+    const selected = this.tag.state;
     const state = selected === 1 ? 'included' : selected === -1 ? 'excluded' : 'neutral';
     const next = selected === 1 ? 'exclude' : selected === -1 ? 'clear filter for' : 'include';
     return `${this.tag.getNameWithParents()}: ${state}. Click to ${next} this group.`;
   }
 
   protected getTextClass(): string {
-    const classes = [this.filter.forTag(this.tag).colorClass];
+    const classes = [this.tag.colorClass];
 
-    if (this.tag.collectChildren().some(t => this.filter.forTag(t).state)) {
+    if (this.tag.collectChildren().some(t => t.state)) {
       classes.push('underline-dashed');
     }
 

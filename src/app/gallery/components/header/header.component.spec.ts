@@ -168,7 +168,6 @@ describe('Comparison header layout', () => {
     expect(visibleTitles('start')).toEqual(['Open Comparison', 'Create Image Group']);
     expect(visibleTitles('center')).toEqual(['Open Filter']);
     const right = visibleTitles('end');
-    const filterTitles = ['Open Filter Editor'];
     const openComparison = header.querySelector<HTMLElement>('[title="Open Comparison"]');
     const createGroup = header.querySelector<HTMLElement>('[title="Create Image Group"]');
     const openFilter = header.querySelector<HTMLElement>('[title="Open Filter"]');
@@ -177,7 +176,7 @@ describe('Comparison header layout', () => {
     expect(filterStyle.flexDirection).toBe('column-reverse');
     expect(filterStyle.justifyContent).toBe('center');
     expect(getComputedStyle(openFilter, '::after').position).toBe('static');
-    TestBed.inject(FilterService).masonry.images.set([new GalleryImage(), new GalleryImage()]);
+    TestBed.inject(FilterService).images.set([new GalleryImage(), new GalleryImage()]);
     fixture.detectChanges();
     expect(openFilter.getAttribute('data-count')).toBe('2');
     const largeScreen = spyOn(ScreenUtils, 'isLargeScreen').and.returnValue(false);
@@ -212,30 +211,19 @@ describe('Comparison header layout', () => {
     expect(header.scrollWidth).toBeLessThanOrEqual(header.clientWidth);
     expect(regionPositions()).toEqual(initialPositions);
     expect(visibleTitles('start')).toEqual(['Back to Gallery', 'Open Ranking', 'Consistency Checks Only']);
-    expect(visibleTitles('center')).toEqual(filterTitles);
-    expect(header.querySelector<HTMLElement>('[title="Open Filter Editor"]').getAttribute('data-count')).toBe('0');
-    const video = Object.assign(new GalleryImage(), { id: 'movie', mimeType: 'video/mp4', thumbnailLink: 'preview', heart: true });
-    state.images.push(video);
-    state.settings.showVideos = true;
-    const filters = TestBed.inject(FilterService);
-    filters.comparison.favoritesFilter.state = 1;
-    filters.updateFilters();
-    fixture.detectChanges();
-    expect(filters.masonry.images()).toContain(video);
-    expect(filters.comparison.images()).toEqual([]);
-    expect(header.querySelector<HTMLElement>('[title="Open Filter Editor"]').getAttribute('data-count')).toBe('0');
+    expect(visibleTitles('center')).toEqual([]);
     expect(visibleTitles('end')).toEqual(right);
     const settings = TestBed.inject(ApplicationService).getRegisteredModuleSettings().find(module => module.id === 'comparison-settings');
     expect(settings.items.map(item => item.id)).toEqual(jasmine.arrayContaining(['show-comparison-relations', 'show-comparison-progress']));
 
     header.style.width = '800px';
     expectEqualRegions();
-    expect(visibleTitles('center')).toEqual(filterTitles);
+    expect(visibleTitles('center')).toEqual([]);
     expect(visibleTitles('center-end')).toEqual(['Show Comparison Progress', 'Show Comparison Relations']);
     header.querySelector<HTMLElement>('[title="Open Ranking"]').click();
     fixture.detectChanges();
     expect(visibleTitles('start')).toEqual(['Back to Comparison']);
-    expect(visibleTitles('center')).toEqual(filterTitles);
+    expect(visibleTitles('center')).toEqual([]);
     expect(visibleTitles('end')).toEqual(right);
 
     const app = TestBed.inject(ApplicationService);
@@ -246,7 +234,7 @@ describe('Comparison header layout', () => {
     expect(visibleTitles('end')).toEqual(['Other screen settings']);
   });
 
-  it('applies edits immediately in Comparison and Results while the filter stays open', async () => {
+  it('keeps the Masonry filter hidden and inactive throughout Comparison and Results', async () => {
     await TestBed.configureTestingModule({
       imports: [HeaderComponent, GalleryComponent],
       providers: [
@@ -268,7 +256,7 @@ describe('Comparison header layout', () => {
     const panel: HTMLElement = gallery.nativeElement.querySelector('app-filter');
     const filters = TestBed.inject(FilterService);
     const thumbnailLink = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
-    const image = (id: string, heart: boolean) => Object.assign(new GalleryImage(), { id, heart, mimeType: 'image/gif', thumbnailLink });
+    const image = (id: string, heart: boolean) => Object.assign(new GalleryImage(), { id, heart, mimeType: 'image/jpeg', thumbnailLink });
     const favorite = image('favorite', true);
     const other = image('other', false);
     const ranked = image('ranked', false);
@@ -296,8 +284,7 @@ describe('Comparison header layout', () => {
     headerElement.style.width = '800px';
     let bounds = headerElement.getBoundingClientRect();
     expect(centerX(restart, skip)).toBeCloseTo(bounds.left + bounds.width / 4, 1);
-    const filterButton = action('[title="Open Filter Editor"]');
-    expect(centerX(filterButton)).toBeCloseTo(bounds.left + bounds.width / 2, 1);
+    expect(action('.fa-filter')).toBeNull();
     expect(centerX(action('[title="Hide Comparison Progress"]'), action('[title="Show Comparison Relations"]')))
       .toBeCloseTo(bounds.left + 3 * bounds.width / 4, 1);
     headerElement.style.width = '320px';
@@ -332,78 +319,27 @@ describe('Comparison header layout', () => {
       expect(panel.getAnimations().length).toBe(0);
     }
     const comparisonViews: HTMLElement = gallery.nativeElement.querySelector('.comparison-views');
-    const open = () => {
-      action('[title="Open Filter Editor"]').click();
-      render();
-      expect(action('[title="Close Filter Editor"]').classList.contains('active')).toBeTrue();
-      expect(panel.inert).toBeFalse();
-      expect(comparisonViews.inert).toBe(!desktop);
-      expect(gallery.nativeElement.querySelector('app-filter')).toBe(panel);
-      expect(panel.querySelector('[title="Create Tag"], [title="Create Tag Group"], [aria-label="Apply"]')).toBeNull();
-      if (!desktop) {
-        expect(panel.querySelector('.filter-container').getBoundingClientRect().width)
-          .toBeCloseTo(gallery.nativeElement.getBoundingClientRect().width, 0);
-      }
-    };
-    const toggleFavorites = () => {
-      panel.querySelector<HTMLButtonElement>('[title="Favorites"]').click();
-      render();
-      expect(panel.inert).toBeFalse();
-      expect(action('[title="Close Filter Editor"]')).toBeTruthy();
-      expect(state.filterVisible).toBe(desktop);
-    };
-    const preview = comparisonViews.querySelector<HTMLButtonElement>('[title="View comparison image B"]');
-    const portraitComparison = preview.getBoundingClientRect().width > 0;
-    if (portraitComparison) {
-      preview.focus();
-      expect(document.activeElement).toBe(preview);
-    }
-    open();
-    if (!desktop) {
-      await gallery.whenStable();
-      expect(panel.contains(document.activeElement)).toBeTrue();
-      preview.focus();
-      expect(panel.contains(document.activeElement)).toBeTrue();
-    }
-    expect(state.imageSort.activeInsertion.imageId).toBe('image:other');
-    expect(action('[title="Close Filter Editor"]').getAttribute('data-count')).toBe('3');
-    toggleFavorites();
-    expect(action('[title="Close Filter Editor"]').getAttribute('data-count')).toBe('1');
-    expect(state.imageSort.currentComparisonIds).toEqual(['image:favorite', 'image:ranked']);
-    expect(state.imageSort.pendingImageIds).toContain('image:other');
-    expect(filters.masonry.images()).toEqual([favorite, other, ranked]);
-    const close = () => {
-      action('[title="Close Filter Editor"]').click();
-      render();
-      expect(comparisonViews.inert).toBeFalse();
-    };
-    close();
-    if (portraitComparison) {
-      preview.focus();
-      expect(document.activeElement).toBe(preview);
-    }
+    expect(panel.inert).toBeTrue();
+    expect(comparisonViews.inert).toBeFalse();
+    filters.favoritesFilter.state = 1;
+    filters.updateFilters();
+    render();
+    expect(filters.images()).toEqual([favorite]);
+    expect(state.imageSort.currentComparisonIds).toEqual(['image:other', 'image:ranked']);
     action('[title="Open Ranking"]').click();
     render();
     const results = findResults().componentInstance;
     expect(placement('Restart Image Comparisons')).toBeNull();
-    open();
-    expect(action('[title="Close Filter Editor"]').getAttribute('data-count')).toBe('0');
-    toggleFavorites();
-    expect(filters.comparison.hasCriteria()).toBeTrue();
-    expect(filters.comparison.images()).toEqual([other, ranked]);
-    expect(action('[title="Close Filter Editor"]').getAttribute('data-count')).toBe('1');
-    close();
-    open();
-    expect(panel.querySelector('[title="Favorites"] .negative')).toBeTruthy();
-    toggleFavorites();
-    expect(action('[title="Close Filter Editor"]').getAttribute('data-count')).toBe('1');
-    close();
+    expect(action('.fa-filter')).toBeNull();
+    expect(panel.inert).toBeTrue();
+    expect(gallery.nativeElement.querySelectorAll('.longest-chain .chain-image').length).toBe(1);
     expect(action('[title="Back to Comparison"]')).toBeTruthy();
     action('[title="Back to Comparison"]').click();
     render();
     expect(findResults().componentInstance).toBe(results);
     action('[title="Back to Gallery"]').click();
     render();
+    expect(filters.images()).toEqual([favorite]);
     expect(panel.inert).toBe(!desktop);
     if (desktop) {
       expect(panel.getBoundingClientRect().width).toBe(initialWidth);
@@ -416,70 +352,70 @@ describe('Comparison header layout', () => {
     }
   });
 
-  it('counts all filtered ranked entries in consistency checks and results', async () => {
-    await TestBed.configureTestingModule({
-      imports: [GalleryComponent, HeaderComponent],
-      providers: [
-        { provide: GallerySerializationService, useValue: { async processData() {}, save() {} } },
-        { provide: GalleryGoogleDriveService, useValue: {} },
-        { provide: GalleryService, useValue: {} }
-      ]
-    }).compileComponents();
-    const gallery = TestBed.createComponent(GalleryComponent);
-    const header = TestBed.createComponent(HeaderComponent);
-    const state = TestBed.inject(GalleryStateService);
-    state.filterVisible = false;
-    const render = () => { gallery.detectChanges(); header.detectChanges(); };
-    const click = (title: string) => {
-      header.nativeElement.querySelector(`[title="${title}"]`).click();
+  for (const checking of [false, true]) {
+    it(`retries a group from Results independently of the Masonry filter during ${checking ? 'consistency checks' : 'regular comparison'}`, async () => {
+      const save = jasmine.createSpy('save');
+      await TestBed.configureTestingModule({
+        imports: [GalleryComponent, HeaderComponent],
+        providers: [
+          { provide: GallerySerializationService, useValue: { async processData() {}, save } },
+          { provide: GalleryGoogleDriveService, useValue: {} },
+          { provide: GalleryService, useValue: {} }
+        ]
+      }).compileComponents();
+      const gallery = TestBed.createComponent(GalleryComponent);
+      const header = TestBed.createComponent(HeaderComponent);
+      const state = TestBed.inject(GalleryStateService);
+      const render = () => { gallery.detectChanges(); header.detectChanges(); };
+      const click = (title: string) => {
+        header.nativeElement.querySelector(`[title="${title}"]`).click();
+        render();
+      };
       render();
-    };
-    const count = () => header.nativeElement.querySelector('[title="Open Filter Editor"]').getAttribute('data-count');
-    render();
-    await gallery.whenStable();
-    const images = ['top', 'a', 'b', 'middle', 'bottom', 'pending'].map(id => Object.assign(new GalleryImage(), {
-      id, mimeType: 'image/gif', thumbnailLink: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==',
-      heart: id !== 'middle', tags: []
-    }));
-    const group = { id: 'pair', images: images.slice(1, 3) };
-    group.images.forEach(image => image.group = group);
-    state.images.push(...images);
-    state.imageGroups.push(group);
-    state.sortState = {
-      rankedImageIds: ['image:top', 'group:pair', 'image:middle', 'image:bottom'],
-      pendingImageIds: ['image:pending'], activeInsertion: null
-    };
-    const filter = TestBed.inject(FilterService).comparison;
-    filter.updateFilters();
-    render();
-    click('Open Comparison');
-    expect(count()).toBe('6');
-    click('Consistency Checks Only');
-    expect(count()).toBe('4');
-    filter.favoritesFilter.state = 1;
-    filter.updateFilters();
-    render();
-    expect(count()).toBe('3');
-    click('Open Ranking');
-    const row = gallery.nativeElement.querySelector('.longest-chain');
-    expect(row.children.length).toBe(3);
-    expect(count()).toBe(String(row.children.length));
-    click('Back to Comparison');
-    expect(count()).toBe('3');
-    click('Resume Ranking');
-    expect(count()).toBe('5');
-    click('Open Ranking');
-    filter.favoritesFilter.state = 0;
-    filter.updateFilters();
-    render();
-    expect(count()).toBe('4');
-    row.querySelector('.rank-again-button').click();
-    render();
-    expect(row.children.length).toBe(3);
-    expect(count()).toBe(String(row.children.length));
-  });
+      await gallery.whenStable();
+      const images = ['first', 'match', 'other', 'last', 'active'].map(id => Object.assign(new GalleryImage(), {
+        id, mimeType: 'image/jpeg', heart: id === 'match', tags: [],
+        thumbnailLink: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='
+      }));
+      const group = { id: 'pair', images: images.slice(0, 2) };
+      group.images.forEach(image => image.group = group);
+      state.images.push(...images);
+      state.imageGroups.push(group);
+      state.sortState = {
+        rankedImageIds: ['group:pair', 'image:other', 'image:last'], pendingImageIds: [],
+        activeInsertion: { imageId: 'image:active', low: 1, high: 2 }
+      };
+      const filter = TestBed.inject(FilterService);
+      filter.favoritesFilter.state = 1;
+      filter.updateFilters();
+      expect(filter.images()).toEqual([images[1]]);
+      render();
+      click('Open Comparison');
+      if (checking) click('Consistency Checks Only');
+      expect(header.nativeElement.querySelector('.fa-filter')).toBeNull();
+      click('Open Ranking');
+      const tournament: ImageTournamentComponent = gallery.debugElement.query(By.directive(ImageTournamentComponent)).componentInstance;
+      expect(tournament['isConsistencyCheckActive']).toBe(checking);
+      const row: HTMLElement = gallery.nativeElement.querySelector('.longest-chain');
+      expect(row.children.length).toBe(3);
+      save.calls.reset();
+      row.querySelector<HTMLButtonElement>('[title="Rank Again Now"]').click();
+      render();
 
-  it('preserves a scrolled Masonry grid across Comparison and its filter panel', async () => {
+      expect(header.nativeElement.querySelector('[title="Open Ranking"]')).toBeTruthy();
+      expect(tournament.consistencyChecksOnly).toBeFalse();
+      expect(tournament['isConsistencyCheckActive']).toBeFalse();
+      expect(filter.favoritesFilter.state).toBe(1);
+      expect(tournament['comparison'][0]).toBe(images[0]);
+      expect(state.sortState).toEqual({
+        rankedImageIds: ['image:other', 'image:last'], pendingImageIds: ['image:active'],
+        activeInsertion: { imageId: 'group:pair', low: 0, high: 2 }
+      });
+      expect(save).toHaveBeenCalledOnceWith(true);
+    });
+  }
+
+  it('preserves a scrolled Masonry grid across Comparison and Results', async () => {
     await TestBed.configureTestingModule({
       imports: [GalleryComponent, HeaderComponent],
       providers: [
@@ -492,7 +428,7 @@ describe('Comparison header layout', () => {
     state.filterVisible = ScreenUtils.isLargeScreen();
     const filters = TestBed.inject(FilterService);
     state.images.push(...Array.from({ length: 60 }, (_, index) => Object.assign(new GalleryImage(), {
-      id: String(index), aspectRatio: 1 + (index % 3) / 2, mimeType: 'image/gif',
+      id: String(index), aspectRatio: 1 + (index % 3) / 2, mimeType: 'image/jpeg',
       thumbnailLink: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='
     })));
     const gallery = TestBed.createComponent(GalleryComponent);
@@ -552,27 +488,9 @@ describe('Comparison header layout', () => {
     expect(host.querySelector('.longest-chain .chain-image')).toBeTruthy();
     action('[title="Back to Comparison"]').click();
     render();
-    const headerTitles = () => Array.from((header.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('[title]'), el => el.title);
-    const comparisonTitles = headerTitles().filter(title => title !== 'Open Filter Editor');
-    action('[title="Open Filter Editor"]').click();
-    render();
     expectGridInPlace();
-    const sidebar = host.querySelector<HTMLElement>('app-filter');
-    expect(comparison.clientWidth).toBe(ScreenUtils.isLargeScreen() ? host.clientWidth - sidebar.clientWidth : host.clientWidth);
-    const control = sidebar.querySelector('[title="Favorites"]').getBoundingClientRect();
-    expect(sidebar.contains(document.elementFromPoint(control.x + control.width / 2, control.y + control.height / 2))).toBeTrue();
-    if (ScreenUtils.isLargeScreen()) {
-      expect(headerTitles()).toEqual(jasmine.arrayContaining(comparisonTitles));
-      action('[title="Open Ranking"]').click();
-      render();
-      expect(sidebar.inert).toBeFalse();
-      action('[title="Back to Comparison"]').click();
-      render();
-    } else {
-      expect(action('[title="Open Ranking"]')).toBeNull();
-      action('[title="Close Filter Editor"]').click();
-      render();
-    }
+    expect(comparison.clientWidth).toBe(host.clientWidth);
+    expect(host.querySelector<HTMLElement>('app-filter').inert).toBeTrue();
     action('[title="Back to Gallery"]').click();
     render();
     expectGridInPlace();

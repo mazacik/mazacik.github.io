@@ -52,6 +52,41 @@ describe('BinaryInsertionSort direct placement', () => {
     expect(sort.currentComparisonIds).toEqual(['next', 'b']);
   });
 
+  it('retries a ranked entry from scratch and restores the interrupted entry to the pool once', () => {
+    const ids = ['a', 'b', 'c', 'd', 'active', 'next'];
+    sort.start(ids, {
+      rankedImageIds: ['a', 'b', 'c', 'd'], pendingImageIds: ['next'],
+      activeInsertion: { imageId: 'active', low: 0, high: 3 }
+    });
+    expect(sort.setComparisonOpponent('a')).toBeTrue();
+    const version = sort.stateVersion();
+    expect(sort.retryRankedImage('b')).toBeTrue();
+    expect(sort.stateVersion()).toBe(version + 1);
+    expect(sort.rankedImageIds).toEqual(['a', 'c', 'd']);
+    expect(sort.currentComparisonIds).toEqual(['b', 'c']);
+    expect(sort.activeInsertion).toEqual({ imageId: 'b', low: 0, high: 3 });
+    expect(sort.pendingImageIds).toEqual(jasmine.arrayWithExactContents(['active', 'next']));
+
+    const saved = sort.getState();
+    expect(sort.retryRankedImage('b')).toBeFalse();
+    expect(sort.getState()).toEqual(saved);
+    sort.start(ids, saved);
+    expect(sort.getState()).toEqual(saved);
+    expect(sort.currentComparisonIds).toEqual(['b', 'c']);
+  });
+
+  it('retries a completed ranking and protects the last remaining opponent', () => {
+    sort.start(['a', 'b'], { rankedImageIds: ['a', 'b'], pendingImageIds: [], activeInsertion: null });
+    expect(sort.retryRankedImage('b')).toBeTrue();
+    expect(sort.currentComparisonIds).toEqual(['b', 'a']);
+    const before = sort.getState();
+    expect(sort.retryRankedImage('a')).toBeFalse();
+    expect(sort.getState()).toEqual(before);
+    sort.answer('b');
+    expect(sort.rankedImageIds).toEqual(['b', 'a']);
+    expect(sort.pendingCountIncludingActive).toBe(0);
+  });
+
   it('completes the ranking and preserves the saved state shape', () => {
     sort.placeActiveInsertion('active', 0);
     sort.placeActiveInsertion('next', 4);

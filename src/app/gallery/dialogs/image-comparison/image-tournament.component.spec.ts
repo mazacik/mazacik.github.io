@@ -121,6 +121,31 @@ describe('ImageTournamentComponent ranked-row integration', () => {
     Object.defineProperty(window, 'innerWidth', widthDescriptor);
   });
 
+  it('excludes GIFs, videos and mixed groups when resuming comparison', () => {
+    const file = (id: string, mimeType = 'image/jpeg') =>
+      Object.assign(new GalleryImage(), { id, mimeType, thumbnailLink: id });
+    state.imageGroups.push(
+      { id: 'photos', images: [file('a'), file('b')] },
+      { id: 'with-gif', images: [file('c'), file('animation', 'image/gif')] },
+      { id: 'with-video', images: [file('clip', 'video/mp4'), file('d')] },
+      { id: 'empty', images: [] }
+    );
+    state.images.length = 0;
+    state.images.push(file('photo'), file('gif', 'image/gif'), file('video', 'video/mp4'),
+      ...state.imageGroups.flatMap(group => group.images));
+    state.sortState = {
+      rankedImageIds: ['group:photos', 'group:with-video'],
+      pendingImageIds: ['image:video', 'group:with-gif', 'image:photo'],
+      activeInsertion: { imageId: 'image:gif', low: 0, high: 2 }
+    };
+
+    component.onEnterTournament();
+
+    expect(sort.currentComparisonIds).toEqual(['image:photo', 'group:photos']);
+    expect(sort.rankedImageIds).toEqual(['group:photos']);
+    expect(sort.pendingImageIds).toEqual([]);
+  });
+
   it('uses pairwise when ranked-column placement is unavailable despite a saved preference', () => {
     GalleryFeatures.rankedColumnPlacement = false;
     state.settings.useRankedRow = true;
@@ -192,29 +217,19 @@ describe('ImageTournamentComponent ranked-row integration', () => {
     expect(fixture.nativeElement.querySelector('.comparison-empty').textContent).toContain('Rank at least two images');
   });
 
-  function applyFilter(images: GalleryImage[]): void {
-    state.images.forEach(image => image.passesComparisonFilter = images.includes(image));
-    fixture.componentRef.setInput('matchingImages', images);
-    fixture.detectChanges();
-  }
-
-  it('treats the only two filter matches as neighbors even when they are eleven ranks apart', () => {
-    const rankedImageIds = state.images.map(image => GallerySortUtils.getSortSubjectId(image));
+  function startRankedPair(first: number, second: number): void {
+    const rankedImageIds = ['image:' + first, 'image:' + second];
     sort.start(rankedImageIds, { rankedImageIds, pendingImageIds: [], activeInsertion: null });
-    const matches = [state.images[0], state.images[11]];
-    applyFilter(matches);
     component.toggleConsistencyChecksOnly();
     fixture.detectChanges();
-    expect(component['comparison']).toEqual(jasmine.arrayWithExactContents(matches));
-  });
+  }
 
   it('accepts the previously lower-ranked image after the user corrects the order in Results', async () => {
     const warning = jasmine.createSpy('createConfirmation').and.resolveTo(true);
     Object.assign(TestBed.inject(DialogService), { createConfirmation: warning });
     const navigate = jasmine.createSpy('showInRanking');
     component.showInRanking.subscribe(navigate);
-    component.toggleConsistencyChecksOnly();
-    applyFilter([state.images[1], state.images[2]]);
+    startRankedPair(1, 2);
     const view = component as any;
     const check = view.consistencyCheck;
     const pair = [...view.comparison];
@@ -234,21 +249,7 @@ describe('ImageTournamentComponent ranked-row integration', () => {
     expect(view.consistencyCheck).not.toBe(check);
   });
 
-  it('draws a matching pending image against the full ranking and keeps excluded images in the queue', () => {
-    const ranking = [...sort.rankedImageIds];
-    applyFilter([state.images[11]]);
-    expect((component as any).comparison[0]).toBe(state.images[11]);
-    expect(ranking).toContain(sort.currentComparisonIds[1]);
-    expect(sort.pendingImageIds).toContain('image:10');
-    expect(sort.rankedImageIds).toEqual(ranking);
-    applyFilter([]);
-    expect(fixture.nativeElement.querySelector('.comparison-empty').textContent).toContain('No unranked images match');
-    fixture.componentRef.setInput('matchingImages', null);
-    fixture.detectChanges();
-    expect((component as any).comparison).toBeTruthy();
-  });
-
-  it('keeps a matching displayed group member and replaces it when the filter excludes it', () => {
+  it('keeps the active group member when refreshing comparison relations', () => {
     const [first, second] = state.images.slice(10);
     const group = { id: 'pair', images: [first, second] };
     first.group = second.group = group;
@@ -260,16 +261,12 @@ describe('ImageTournamentComponent ranked-row integration', () => {
 
     const view = component as any;
     fixture.nativeElement.querySelector('[title="Next Group Image"]').click();
-    applyFilter([first, second]);
+    component.refreshComparisonRelations();
     expect(view.comparison[0]).toBe(second);
-    view.comparisonImagesReady = [true, true];
-    applyFilter([first]);
-    expect(view.comparison[0]).toBe(first);
-    expect(view.comparisonImagesReady[0]).toBeFalse();
     expect(sort.activeInsertion).toEqual(activeInsertion);
   });
 
-  it('preserves both displayed group members across Results and replaces only excluded members', () => {
+  it('preserves both displayed group members when the ranking changes', () => {
     const [a1, a2, b1, b2] = state.images;
     const groups = [{ id: 'a', images: [a1, a2] }, { id: 'b', images: [b1, b2] }];
     for (const group of groups) {
@@ -279,23 +276,18 @@ describe('ImageTournamentComponent ranked-row integration', () => {
     const rankedImageIds = groups.map(group => GallerySortUtils.groupSubjectId(group.id));
     sort.start(rankedImageIds, { rankedImageIds, pendingImageIds: [], activeInsertion: null });
     spyOn(Math, 'random').and.returnValue(0);
-    applyFilter([a1, a2, b1, b2]);
     component.toggleConsistencyChecksOnly();
     fixture.detectChanges();
     for (const button of fixture.nativeElement.querySelectorAll('[title="Next Group Image"]')) button.click();
     expect(component['comparison']).toEqual([a2, b2]);
 
-    fixture.componentRef.setInput('matchingImages', null);
+    sort.swapRankedImages('group:a', 'group:b');
     fixture.detectChanges();
-    applyFilter([a1, a2, b1, b2]);
     expect(component['comparison']).toEqual([a2, b2]);
-    applyFilter([a1, a2, b1]);
-    expect(component['comparison']).toEqual([a2, b1]);
   });
 
-  it('repeats the only eligible check pair and waits when the filter leaves one ranked entry', async () => {
-    component.toggleConsistencyChecksOnly();
-    applyFilter([state.images[1], state.images[8]]);
+  it('repeats the only ranked pair without changing the order', async () => {
+    startRankedPair(1, 8);
     const before = sort.getState();
     const view = component as any;
     for (let answer = 0; answer < 3; answer++) {
@@ -303,9 +295,6 @@ describe('ImageTournamentComponent ranked-row integration', () => {
       view.comparisonImagesReady = [true, true];
       await view.onImageClick(state.images[1]);
     }
-    applyFilter([state.images[8]]);
-    expect(view.comparison).toBeNull();
-    expect(fixture.nativeElement.querySelector('.comparison-empty').textContent).toContain('two matching ranked entries');
     expect(sort.getState()).toEqual(before);
   });
 

@@ -18,10 +18,10 @@ export abstract class GallerySortUtils {
   public static getSortableSubjectIds(images: GalleryImage[], groups: GalleryGroup[]): string[] {
     const groupedImageIds = new Set((groups ?? []).flatMap(group => group.images.map(image => image.id)));
     const groupSubjectIds = (groups ?? [])
-      .filter(group => group.id && group.images.some(image => GoogleFileUtils.isImage(image)))
+      .filter(group => group.id && group.images.length > 0 && group.images.every(GoogleFileUtils.isStillImage))
       .map(group => this.groupSubjectId(group.id));
     const standaloneImageSubjectIds = (images ?? [])
-      .filter(image => GoogleFileUtils.isImage(image))
+      .filter(GoogleFileUtils.isStillImage)
       .filter(image => !groupedImageIds.has(image.id))
       .map(image => this.imageSubjectId(image.id));
 
@@ -38,13 +38,6 @@ export abstract class GallerySortUtils {
     }
 
     return this.imageSubjectId(image.id);
-  }
-
-  public static getMatchingRepresentative(image: GalleryImage): GalleryImage | undefined {
-    if (image?.group) {
-      return image.group.images.find(member => member.passesComparisonFilter && GoogleFileUtils.isImage(member));
-    }
-    return image?.passesComparisonFilter ? image : undefined;
   }
 
   public static resolveSubjectImage(subjectId: string, images: GalleryImage[], groups: GalleryGroup[]): GalleryImage {
