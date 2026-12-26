@@ -41,9 +41,6 @@ export class GalleryComponent implements KeyboardShortcutTarget, OnInit, OnDestr
   @ViewChild(ImageTournamentLongestChainComponent)
   private ranking?: ImageTournamentLongestChainComponent;
 
-  @ViewChild(FilterComponent, { read: ElementRef })
-  private filterPanel?: ElementRef<HTMLElement>;
-
   @ViewChild('taggerOverlay')
   private taggerOverlay?: ElementRef<HTMLDivElement>;
 
@@ -51,7 +48,6 @@ export class GalleryComponent implements KeyboardShortcutTarget, OnInit, OnDestr
   protected rankingOpened = false;
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
-  protected comparisonFilterOpen = false;
   protected taggerOverlayVisible: boolean = false;
   private fullscreenWasOpen: boolean = false;
   private browserFullscreenActive: boolean = !!document.fullscreenElement;
@@ -61,10 +57,6 @@ export class GalleryComponent implements KeyboardShortcutTarget, OnInit, OnDestr
 
   protected get viewMode(): GalleryViewMode {
     return this.stateService.viewMode;
-  }
-
-  protected get comparisonFilterCoversView(): boolean {
-    return this.comparisonFilterOpen && !ScreenUtils.isLargeScreen();
   }
 
   protected set viewMode(value: GalleryViewMode) {
@@ -138,13 +130,18 @@ export class GalleryComponent implements KeyboardShortcutTarget, OnInit, OnDestr
     }
   }
 
+  protected retryRanking(image: GalleryImage): void {
+    if (this.imageTournamentComponent?.retryRankedImage(image)) {
+      this.tournamentSubview = 'comparison';
+    }
+  }
+
   private configureHeader(): void {
     const isMasonry = () => this.stateService.viewMode === 'masonry' && !isFullscreen() && !isFilter();
     const isGroupManagerOpen = () => !!this.stateService.groupEditorGroup;
     const isFullscreen = () => !!this.stateService.fullscreenImage();
     const isFilter = () => this.stateService.viewMode === 'masonry' && !ScreenUtils.isLargeScreen() && this.stateService.filterVisible;
-    const inComparison = () => this.viewMode === 'tournament' && !isFullscreen();
-    const isTournament = () => inComparison() && !this.comparisonFilterCoversView;
+    const isTournament = () => this.viewMode === 'tournament' && !isFullscreen();
     const hidePlacementActions = () => !isTournament() || this.tournamentSubview !== 'comparison' || !this.imageTournamentComponent?.hasActiveRankingImage;
 
     const addButtons = (section: HeaderSection, actions: HeaderAction[]) =>
@@ -182,7 +179,6 @@ export class GalleryComponent implements KeyboardShortcutTarget, OnInit, OnDestr
           this.tournamentSubview = 'comparison';
           return;
         }
-        this.comparisonFilterOpen = false;
         this.viewMode = 'masonry';
       },
       hidden: () => !isMasonry() && !isTournament()
@@ -225,7 +221,7 @@ export class GalleryComponent implements KeyboardShortcutTarget, OnInit, OnDestr
       id: 'open-filter',
       tooltip: 'Open Filter',
       classes: 'fa-solid fa-filter',
-      count: () => this.filterService.masonry.images().length,
+      count: () => this.filterService.images().length,
       disabled: () => isGroupManagerOpen() && !ScreenUtils.isLargeScreen(),
       hidden: () => !isMasonry() || this.stateService.filterVisible,
       onClick: () => this.stateService.filterVisible = true
@@ -235,22 +231,6 @@ export class GalleryComponent implements KeyboardShortcutTarget, OnInit, OnDestr
       classes: 'fa-solid fa-shuffle',
       hidden: () => !isFullscreen(),
       onClick: () => this.setRandomTarget()
-    }, {
-      id: 'toggle-comparison-filter-editor',
-      tooltip: () => this.comparisonFilterOpen ? 'Close Filter Editor' : 'Open Filter Editor',
-      classes: () => `fa-solid fa-filter${this.comparisonFilterOpen ? ' active' : ''}`,
-      count: () => {
-        if (this.tournamentSubview === 'chain') return this.filterService.rankingResults().length;
-        if (this.imageTournamentComponent?.consistencyChecksOnly) return this.imageTournamentComponent.consistencyPool().length;
-        return this.filterService.comparison.images().length;
-      },
-      hidden: () => !inComparison(),
-      onClick: () => {
-        this.comparisonFilterOpen = !this.comparisonFilterOpen;
-        if (this.comparisonFilterCoversView) {
-          afterNextRender(() => this.filterPanel?.nativeElement.querySelector('button')?.focus({ preventScroll: true }), { injector: this.injector });
-        }
-      }
     }, {
       id: 'toggle-ranked-row',
       tooltip: () => this.stateService.settings?.useRankedRow ? 'Switch to Pairwise Comparison' : 'Switch to Ranked-column Placement',
@@ -400,7 +380,7 @@ export class GalleryComponent implements KeyboardShortcutTarget, OnInit, OnDestr
   }
 
   private setRandomTarget(): void {
-    const filter: GalleryImage[] = this.filterService.masonry.images();
+    const filter: GalleryImage[] = this.filterService.images();
     if (!ArrayUtils.isEmpty(filter)) {
       let nextTarget: GalleryImage;
       const currentTarget: GalleryImage = this.stateService.fullscreenImage();

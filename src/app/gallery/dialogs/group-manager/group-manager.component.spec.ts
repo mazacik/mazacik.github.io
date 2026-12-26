@@ -22,10 +22,10 @@ describe('Group Manager ranking', () => {
       ]
     }).compileComponents();
     const state = TestBed.inject(GalleryStateService);
-    const image = (id: string, mimeType = 'image/jpeg') => Object.assign(new GalleryImage(), {
-      id, mimeType, aspectRatio: 1, thumbnailLink: 'preview'
+    const image = (id: string) => Object.assign(new GalleryImage(), {
+      id, mimeType: 'image/jpeg', aspectRatio: 1, thumbnailLink: 'preview'
     });
-    const group = { id: 'group', images: [image('second'), image('video', 'video/mp4'), image('first')] };
+    const group = { id: 'group', images: [image('second'), image('first')] };
     group.images.forEach(member => member.group = group);
     state.imageGroups.push(group);
     state.images.push(image('higher'), ...group.images, image('lower'), image('active'), image('pending'));

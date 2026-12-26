@@ -2,7 +2,6 @@
   @if (isRankedRowMode && rowActiveImage) {
     <app-image-ranking-row
       [activeImage]="rowActiveImage"
-      [matchingImages]="matchingImages()"
       [rankedSubjects]="rankedSubjects"
       (place)="placeInRankedRow($event)"
       (selectionChange)="selectedPlacementIndex = $event"
@@ -27,7 +26,7 @@
           (click)="showMobileComparisonPage(1, $event)">
           <img class="side-image" [src]="comparison[1].thumbnailLink || comparison[1].contentLink" [style.aspect-ratio]="comparison[1].aspectRatio" alt="" loading="lazy" />
         </button>
-        <app-comparison-group-navigation [image]="comparison[0]" [filtered]="!!matchingImages()"
+        <app-comparison-group-navigation [image]="comparison[0]"
           (imageChange)="setComparisonImage(0, $event)" />
       </div>
       <div class="h-separator v-separator"></div>
@@ -65,19 +64,13 @@
             </div>
           }
         }
-        <app-comparison-group-navigation [image]="comparison[1]" [filtered]="!!matchingImages() && isConsistencyCheckActive"
+        <app-comparison-group-navigation [image]="comparison[1]"
           (imageChange)="setComparisonImage(1, $event)" />
       </div>
     </div>
   } @else {
     <div class="comparison comparison-empty">
-      @if (matchingImages() && consistencyChecksOnly) {
-        Consistency checks need two matching ranked entries. Broaden the filter or turn it off.
-      } @else if (matchingImages() && stateService.imageSort.pendingCountIncludingActive) {
-        No unranked images match. Broaden the filter or turn it off.
-      } @else {
-        {{ consistencyChecksOnly ? 'Rank at least two images to start consistency checks.' : 'Ranking complete.' }}
-      }
+      {{ consistencyChecksOnly ? 'Rank at least two images to start consistency checks.' : 'Ranking complete.' }}
     </div>
   }
 

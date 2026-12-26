@@ -194,15 +194,14 @@ export class BinaryInsertionSort {
     this.notify();
   }
 
-  public selectMatchingPendingImage(eligibleIds: ReadonlySet<string>): boolean {
-    const active = this.state.activeInsertion;
-    if (!active || eligibleIds.has(active.imageId)) return false;
-    const index = this.state.pendingImageIds.findIndex(id => eligibleIds.has(id));
-    if (index < 0) return false;
+  public retryRankedImage(imageId: string): boolean {
+    const { rankedImageIds, activeInsertion } = this.state;
+    if (rankedImageIds.length < 2 || !this.removeFromArray(rankedImageIds, imageId)) {
+      return false;
+    }
 
-    const [nextId] = this.state.pendingImageIds.splice(index, 1);
-    this.state.pendingImageIds.unshift(active.imageId);
-    this.state.activeInsertion = { imageId: nextId, low: 0, high: this.state.rankedImageIds.length };
+    if (activeInsertion) this.insertAtRandomPendingPosition(activeInsertion.imageId);
+    this.state.activeInsertion = { imageId, low: 0, high: rankedImageIds.length };
     this.clearComparisonOpponentIndexOverride();
     this.notify();
     return true;

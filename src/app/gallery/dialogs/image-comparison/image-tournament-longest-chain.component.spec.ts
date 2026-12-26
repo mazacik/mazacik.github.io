@@ -2,7 +2,6 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ApplicationService } from '../../../shared/services/application.service';
 import { ScreenUtils } from '../../../shared/utils/screen.utils';
 import { GalleryImage } from '../../models/gallery-image.class';
-import { FilterService } from '../../services/filter.service';
 import { GallerySerializationService } from '../../services/gallery-serialization.service';
 import { GalleryStateService } from '../../services/gallery-state.service';
 import { GallerySortUtils } from '../../utils/gallery-sort.utils';
@@ -14,11 +13,9 @@ describe('comparison results', () => {
   let row: HTMLElement;
   let nav: HTMLElement;
 
-  function filterByIndex(matches: (index: number) => boolean): void {
-    state.images.forEach((image, index) => image.heart = matches(index));
-    const filter = TestBed.inject(FilterService).comparison;
-    filter.favoritesFilter.state = 1;
-    filter.updateFilters();
+  function setRanking(ids: string[]): void {
+    state.imageSort.start(ids, { rankedImageIds: ids, pendingImageIds: [], activeInsertion: null });
+    fixture.detectChanges();
   }
 
   beforeEach(() => {
@@ -48,12 +45,26 @@ describe('comparison results', () => {
     nav = fixture.nativeElement.querySelector('.rank-navigator');
   });
 
-  it('jumps straight to the chosen entry in the filtered ranking', () => {
-    filterByIndex(i => i % 2 === 0);
-    fixture.detectChanges();
+  it('positions Retry beside X on the large image unless there is no other ranked entry', () => {
+    const retry = row.querySelector<HTMLButtonElement>('[title="Rank Again Now"]');
+    const remove = row.querySelector<HTMLElement>('[title="Remove from Ranking"]');
+    expect(retry.classList).toContain('fa-rotate-left');
+    expect(nav?.querySelector('[title="Rank Again Now"]')).toBeFalsy();
+    const left = retry.getBoundingClientRect();
+    const right = remove.getBoundingClientRect();
+    expect(left.width).toBe(right.width);
+    expect(left.top).toBe(right.top);
+    expect(left.right).toBeLessThan(right.left);
+
+    setRanking(['image:0']);
+    expect(row.querySelector('[title="Rank Again Now"]')).toBeNull();
+    expect(row.querySelector('[title="Remove from Ranking"]')).toBe(remove);
+  });
+
+  it('jumps straight to the chosen entry in the ranking', () => {
     fixture.componentInstance.scrollToSubject('image:10');
     fixture.detectChanges();
-    const index = 5;
+    const index = 10;
     expect(row.children[index].querySelector('[role="img"]').getAttribute('aria-label')).toBe('Image 10');
     if (nav) {
       for (const strip of [row, nav]) {
@@ -106,11 +117,9 @@ describe('comparison results', () => {
     });
   });
 
-  it('swaps neighboring visible entries in either direction and preserves every hidden rank', async () => {
+  it('swaps neighboring entries in either direction and leaves all other ranks in place', async () => {
     const original = [...state.imageSort.rankedImageIds];
-    filterByIndex(i => [2, 6, 12].includes(i));
-    fixture.detectChanges();
-    fixture.componentInstance.scrollToSubject('image:2');
+    fixture.componentInstance.scrollToSubject('image:0');
     const moved = row.firstElementChild;
     expect(moved.querySelector('.ranking-action-earlier')).toBeNull();
     expect(row.lastElementChild.querySelector('.ranking-action-later')).toBeNull();
@@ -119,8 +128,8 @@ describe('comparison results', () => {
     await fixture.whenStable();
     await Promise.all(moved.firstElementChild.getAnimations().map(animation => animation.finished));
     const swapped = [...original];
-    swapped[2] = original[6];
-    swapped[6] = original[2];
+    swapped[0] = original[1];
+    swapped[1] = original[0];
     expect(state.sortState.rankedImageIds).toEqual(swapped);
     expect(row.children[1]).toBe(moved);
     for (const strip of nav ? [row, nav] : [row]) {
@@ -136,9 +145,8 @@ describe('comparison results', () => {
     expect(row.firstElementChild).toBe(moved);
   });
 
-  it('hides both ranking arrows when only one entry matches the filter', () => {
-    filterByIndex(i => i === 6);
-    fixture.detectChanges();
+  it('hides both ranking arrows when only one entry is ranked', () => {
+    setRanking(['image:6']);
     expect(row.children.length).toBe(1);
     expect(row.querySelector('.ranking-action')).toBeNull();
   });
@@ -484,14 +492,13 @@ describe('comparison results', () => {
       }
     });
 
-    it('reflects reordering, removal and filtering in both rows', () => {
+    it('reflects reordering and removal in both rows', () => {
       const expectImages = (names: string[]) => {
         expect(Array.from(row.querySelectorAll('[role="img"]'), image => image.getAttribute('aria-label'))).toEqual(names);
         expect(Array.from(nav.querySelectorAll('button'), button => button.getAttribute('aria-label')))
           .toEqual(names.map((name, i) => `Show ${name}, rank ${i + 1}`));
       };
-      filterByIndex(i => i < 3);
-      fixture.detectChanges();
+      setRanking(['image:0', 'image:1', 'image:2']);
       expectImages(['Image 0', 'Image 1', 'Image 2']);
       row.querySelector<HTMLElement>('.ranking-action-later').click();
       fixture.detectChanges();
@@ -499,10 +506,9 @@ describe('comparison results', () => {
       row.querySelector<HTMLElement>('.rank-again-button').click();
       fixture.detectChanges();
       expectImages(['Image 0', 'Image 2']);
-      filterByIndex(() => false);
-      fixture.detectChanges();
+      setRanking([]);
       expect(fixture.nativeElement.querySelector('.rank-navigator')).toBeNull();
-      expect(fixture.nativeElement.textContent).toContain('No ranked images match');
+      expect(fixture.nativeElement.textContent).toContain('No ranked images yet');
     });
   } else {
     it('shows touch controls along the scroll direction and the thumbnail navigator in landscape', () => {
@@ -518,7 +524,7 @@ describe('comparison results', () => {
       const card = row.children[1];
       const earlier = card.querySelector<HTMLElement>('.ranking-action-earlier');
       const later = card.querySelector<HTMLElement>('.ranking-action-later');
-      for (const control of [earlier, later, card.querySelector('.rank-again-button')]) {
+      for (const control of [earlier, later, card.querySelector('.rank-again-button'), card.querySelector('.retry-button')]) {
         expect(getComputedStyle(control).opacity).toBe('1');
         expect(getComputedStyle(control).pointerEvents).toBe('auto');
       }

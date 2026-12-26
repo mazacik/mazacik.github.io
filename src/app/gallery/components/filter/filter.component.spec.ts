@@ -99,41 +99,15 @@ describe('Gallery group filter controls', () => {
     return input().getAttribute('aria-activedescendant');
   }
 
-  async function answerClearPrompt(view: string, answer: 'Clear' | 'Cancel'): Promise<void> {
+  async function answerClearPrompt(answer: 'Clear' | 'Cancel'): Promise<void> {
     button('Clear Tag Filters').click();
     await render();
     const dialog = document.querySelector('app-dialog-container');
-    expect(dialog.textContent).toContain(`Clear all included and excluded tags in ${view}?`);
+    expect(dialog.textContent).toContain(`Clear all included and excluded tags in Masonry?`);
     Array.from(dialog.querySelectorAll<HTMLElement>('.buttons .button'))
       .find(action => action.textContent.trim() === answer).click();
     await render();
   }
-
-  it('edits, inverts and clears comparison tags independently of Masonry', async () => {
-    cats.state = 1;
-    filters.masonry.updateFilters();
-    fixture.componentRef.setInput('filter', filters.comparison);
-    await render();
-    expect(button('Clear Tag Filters').disabled).toBeTrue();
-    groupButton().click();
-    await render();
-    expect(animals.comparisonFilter.state).toBe(1);
-    expect(animals.state).toBe(0);
-    expect(filters.comparison.images().map(image => image.id)).toEqual(['cats', 'dogs']);
-    button('Invert Tag Filters').click();
-    await render();
-    expect(filters.comparison.images()).toEqual([]);
-    expect(filters.comparison.tagFiltersInvert).toBeTrue();
-    expect(filters.masonry.tagFiltersInvert).toBeFalse();
-    await answerClearPrompt('Comparison', 'Cancel');
-    expect(animals.comparisonFilter.state).toBe(1);
-    expect(save).toHaveBeenCalledTimes(2);
-    await answerClearPrompt('Comparison', 'Clear');
-    expect(animals.comparisonFilter.state).toBe(0);
-    expect(save).toHaveBeenCalledTimes(3);
-    expect(cats.state).toBe(1);
-    expect(filters.masonry.images().map(image => image.id)).toEqual(['cats']);
-  });
 
   it('cycles the group state without changing expansion or child filters and saves each change', async () => {
     cats.state = -1;
@@ -143,7 +117,7 @@ describe('Gallery group filter controls', () => {
     expect(animals.state).toBe(1);
     expect(animals.open).toBeTrue();
     expect(cats.state).toBe(-1);
-    expect(filters.masonry.images().map(image => image.id)).toEqual(['dogs']);
+    expect(filters.images().map(image => image.id)).toEqual(['dogs']);
     expect(groupButton().classList).toContain('positive');
     expect(row(animals).querySelector('.flex-1.overflow-hidden').classList).toContain('positive');
     expect(groupButton().getAttribute('aria-label')).toContain('Animals: included. Click to exclude');
@@ -151,13 +125,13 @@ describe('Gallery group filter controls', () => {
     await render();
     expect(animals.state).toBe(-1);
     expect(groupButton().classList).toContain('negative');
-    expect(filters.masonry.images()).toEqual([]);
+    expect(filters.images()).toEqual([]);
     groupButton().click();
     await render();
     expect(animals.state).toBe(0);
     expect(animals.open).toBeTrue();
     expect(cats.state).toBe(-1);
-    expect(filters.masonry.images().map(image => image.id)).toEqual(['dogs']);
+    expect(filters.images().map(image => image.id)).toEqual(['dogs']);
     expect(save).toHaveBeenCalledTimes(3);
   });
 
@@ -175,7 +149,7 @@ describe('Gallery group filter controls', () => {
 
     toggles[0].click();
     await render();
-    expect(filters.masonry.favoritesFilter.state).toBe(1);
+    expect(filters.favoritesFilter.state).toBe(1);
     expect(toggles[0].querySelector('.fa-heart').classList).toContain('positive');
     expect(save).toHaveBeenCalledTimes(1);
   });
@@ -185,12 +159,12 @@ describe('Gallery group filter controls', () => {
     groupButton().click();
     await render();
     expect(animals.state).toBe(-1);
-    expect(filters.masonry.images()).toEqual([]);
+    expect(filters.images()).toEqual([]);
     row(dogs).querySelector<HTMLElement>('.align-items-center').click();
     await render();
     expect(dogs.state).toBe(1);
     expect(animals.state).toBe(-1);
-    expect(filters.masonry.images().map(image => image.id)).toEqual(['dogs']);
+    expect(filters.images().map(image => image.id)).toEqual(['dogs']);
     expect(save).toHaveBeenCalledTimes(3);
   });
 
@@ -315,14 +289,14 @@ describe('Gallery group filter controls', () => {
     cats.state = -1;
     filters.updateFilters();
     await render();
-    await answerClearPrompt('Masonry', 'Cancel');
+    await answerClearPrompt('Cancel');
     expect(animals.state).toBe(1);
     expect(cats.state).toBe(-1);
     expect(save).not.toHaveBeenCalled();
-    await answerClearPrompt('Masonry', 'Clear');
+    await answerClearPrompt('Clear');
     expect(animals.state).toBe(0);
     expect(cats.state).toBe(0);
-    expect(filters.masonry.images().length).toBe(2);
+    expect(filters.images().length).toBe(2);
     expect(save).toHaveBeenCalledTimes(1);
   });
 

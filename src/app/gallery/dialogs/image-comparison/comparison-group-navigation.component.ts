@@ -1,11 +1,10 @@
 import { Component, input, output } from '@angular/core';
-import { GoogleFileUtils } from '../../../shared/utils/google-file.utils';
 import { GalleryImage } from '../../models/gallery-image.class';
 
 @Component({
   selector: 'app-comparison-group-navigation',
   template: `
-    @let members = groupImages;
+    @let members = image().group?.images ?? [];
     @if (members.length > 1) {
       <button type="button" class="icon-button fa-solid fa-chevron-left" title="Previous Group Image" (click)="step(members, -1)"></button>
       <button type="button" class="icon-button fa-solid fa-chevron-right" title="Next Group Image" (click)="step(members, 1)"></button>
@@ -26,13 +25,7 @@ import { GalleryImage } from '../../models/gallery-image.class';
 })
 export class ComparisonGroupNavigationComponent {
   readonly image = input.required<GalleryImage>();
-  readonly filtered = input.required<boolean>();
   readonly imageChange = output<GalleryImage>();
-
-  protected get groupImages(): GalleryImage[] {
-    const members = this.image().group?.images ?? [];
-    return this.filtered() ? members.filter(member => member.passesComparisonFilter && GoogleFileUtils.isImage(member)) : members;
-  }
 
   protected step(members: GalleryImage[], direction: -1 | 1): void {
     const index = Math.max(0, members.indexOf(this.image()));

@@ -19,7 +19,7 @@
       grid-column: 1;
     }
 
-    // Each view keeps its sidebar space even while the other view is visible.
+    // Keep the Masonry grid at its original width while Comparison is open.
     .with-filter {
       grid-column: 2;
     }

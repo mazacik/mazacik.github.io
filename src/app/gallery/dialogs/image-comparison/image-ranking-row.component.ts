@@ -3,7 +3,6 @@ import { ImageComponent } from '../../../shared/components/image/image.component
 import { GalleryUtils } from '../../../shared/utils/gallery.utils';
 import { GalleryImage } from '../../models/gallery-image.class';
 import { GallerySortUtils } from '../../utils/gallery-sort.utils';
-import { GoogleFileUtils } from '../../../shared/utils/google-file.utils';
 
 export interface RankedRowSubject {
   id: string;
@@ -24,7 +23,6 @@ export interface RankedRowPlacement {
 })
 export class ImageRankingRowComponent implements OnChanges, AfterViewInit, OnDestroy {
   @Input({ required: true }) public activeImage: GalleryImage;
-  @Input() public matchingImages: GalleryImage[] | null = null;
   @Input({ required: true }) public rankedSubjects: RankedRowSubject[] = [];
   @Output() public readonly place = new EventEmitter<RankedRowPlacement>();
   @Output() public readonly selectionChange = new EventEmitter<number>();
@@ -57,7 +55,7 @@ export class ImageRankingRowComponent implements OnChanges, AfterViewInit, OnDes
   public ngOnChanges(changes: SimpleChanges): void {
     const subjectId = GallerySortUtils.getSortSubjectId(this.activeImage);
     if (subjectId !== this.activeSubjectId) this.confirmedSubjectId = null;
-    if (subjectId !== this.activeSubjectId || ((changes['activeImage'] || changes['matchingImages']) && !this.groupImages.includes(this.displayedImage))) {
+    if (subjectId !== this.activeSubjectId || (changes['activeImage'] && !this.groupImages.includes(this.displayedImage))) {
       this.displayedImage = this.activeImage;
     }
     this.activeSubjectId = subjectId;
@@ -174,8 +172,7 @@ export class ImageRankingRowComponent implements OnChanges, AfterViewInit, OnDes
   }
 
   protected get groupImages(): GalleryImage[] {
-    const members = this.activeImage.group?.images ?? [];
-    return this.matchingImages ? members.filter(member => member.passesComparisonFilter && GoogleFileUtils.isImage(member)) : members;
+    return this.activeImage.group?.images ?? [];
   }
 
   protected showGroupImage(direction: -1 | 1): void {

@@ -8,7 +8,7 @@
         [style.height.px]="image.masonryHeight"
         [style.top.px]="image.masonryTop"
         [style.left.px]="image.masonryLeft"
-        [style.opacity]="image.group && stateService.groupEditorGroup && !stateService.groupEditorGroup.images.includes(image) ? '0.15' : '1'"
+        [style.opacity]="stateService.groupEditorGroup && !canAddToGroup(image) && !stateService.groupEditorGroup.images.includes(image) ? '0.15' : '1'"
         (click)="onImageClick(image)"
         (contextmenu)="onImageContextMenu(image, $event)">
         <div class="brick-container">
