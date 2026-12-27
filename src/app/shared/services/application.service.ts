@@ -1,4 +1,4 @@
-import { Injectable, Signal, signal, WritableSignal } from "@angular/core";
+import { Injectable, Signal, signal, TemplateRef, WritableSignal } from "@angular/core";
 import { AppConstants } from "../constants/app.constants";
 import { DialogService } from "./dialog.service";
 
@@ -8,7 +8,8 @@ export type HeaderSection = typeof HEADER_SECTIONS[number];
 
 export interface HeaderAction {
   id: string;
-  classes: HeaderClasses | (() => HeaderClasses);
+  classes?: HeaderClasses | (() => HeaderClasses);
+  template?: TemplateRef<unknown>;
   tooltip?: string | (() => string);
   count?: () => number;
   onClick?: () => void;

@@ -49,19 +49,16 @@
           <img class="side-image" [src]="comparison[0].thumbnailLink || comparison[0].contentLink" [style.aspect-ratio]="comparison[0].aspectRatio" alt="" loading="lazy" />
         </button>
         @if (!isConsistencyCheckActive && stateService.settings?.showComparisonRelations) {
-          @if (winnersRight.length) {
-            <div class="side-column winners-column">
-              @for (image of winnersRight; track image.id) {
-                <img class="side-image" [class.unavailable]="winnersRightBoundaryIndex >= 0 && $index >= winnersRightBoundaryIndex" [src]="image.thumbnailLink" [style.aspect-ratio]="image.aspectRatio" loading="lazy" (click)="compareAgainst(image, $event)" [inspectImage]="image" (longPressed)="suppressNextClick = true" />
-              }
-            </div>
-          }
-          @if (losersRight.length) {
-            <div class="side-column losers-column">
-              @for (image of losersRight; track image.id) {
-                <img class="side-image" [class.unavailable]="losersRightBoundaryIndex >= 0 && $index >= losersRightBoundaryIndex" [src]="image.thumbnailLink" [style.aspect-ratio]="image.aspectRatio" loading="lazy" (click)="compareAgainst(image, $event)" [inspectImage]="image" (longPressed)="suppressNextClick = true" />
-              }
-            </div>
+          @for (column of relationColumns(); track column.side) {
+            @if (column.images.length) {
+              <div class="side-column {{ column.side }}-column">
+                @for (image of column.images; track image.id) {
+                  <img class="side-image" [class.unavailable]="column.boundary >= 0 && $index >= column.boundary"
+                    [src]="image.thumbnailLink" [style.aspect-ratio]="image.aspectRatio" loading="lazy"
+                    (click)="compareAgainst(image, $event)" [inspectImage]="image" (longPressed)="suppressNextClick = true" />
+                }
+              </div>
+            }
           }
         }
         <app-comparison-group-navigation [image]="comparison[1]"

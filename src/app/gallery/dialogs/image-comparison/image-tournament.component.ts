@@ -1,5 +1,6 @@
-import { Component, ElementRef, HostListener, ViewChild, effect, output, viewChildren } from '@angular/core';
+import { Component, ElementRef, HostListener, ViewChild, computed, effect, input, output, signal, viewChildren } from '@angular/core';
 import { GalleryImage } from 'src/app/gallery/models/gallery-image.class';
+import { Tag } from '../../models/tag.class';
 import { ImageComponent } from 'src/app/shared/components/image/image.component';
 import { GalleryUtils } from '../../../shared/utils/gallery.utils';
 import { DialogService } from '../../../shared/services/dialog.service';
@@ -33,10 +34,15 @@ export class ImageTournamentComponent {
   private desktopRowAvailable = window.innerWidth >= 1024;
 
   protected comparison: [GalleryImage, GalleryImage] = null;
-  protected winnersRight: GalleryImage[] = [];
-  protected losersRight: GalleryImage[] = [];
-  protected winnersRightBoundaryIndex = -1;
-  protected losersRightBoundaryIndex = -1;
+  public readonly relationTagMatches = input<Set<Tag>[]>([]);
+  private readonly relations = signal<{ side: string; images: GalleryImage[] }[]>([]);
+  protected readonly relationColumns = computed(() => {
+    const terms = this.relationTagMatches();
+    return this.relations().map(({ side, images }) => {
+      const visible = terms.length ? images.map(image => GallerySortUtils.matchingMember(image, terms)).filter(Boolean) : images;
+      return { side, images: visible, boundary: this.getComparisonBoundaryIndex(visible) };
+    });
+  });
   protected comparisonImagesReady: [boolean, boolean] = [false, false];
   protected mobileComparisonIndex: 0 | 1 = 0;
   private comparisonImageIds: [string, string] | null = null;
@@ -232,16 +238,8 @@ export class ImageTournamentComponent {
     return this.consistencyCheck ? this.lowerRankedSubjectId(this.consistencyCheck) : GallerySortUtils.getSortSubjectId(this.comparison?.[1]);
   }
 
-  public retryRankedImage(image: GalleryImage): boolean {
-    if (!this.stateService.imageSort.retryRankedImage(GallerySortUtils.getSortSubjectId(image))) return false;
-
-    this.consistencyChecksOnly = false;
-    this.clearConsistencyCheck();
-    this.resetMobileComparisonPage();
-    this.comparison = null;
-    this.persistSortState();
-    this.refreshComparisonRelations();
-    return true;
+  public resumePending(): void {
+    if (this.stateService.imageSort.resumePending()) this.persistSortState();
   }
 
   public resetActiveImage(): void {
@@ -298,6 +296,7 @@ export class ImageTournamentComponent {
     }
     if (this.stateService.imageSort.setComparisonOpponent(GallerySortUtils.getSortSubjectId(image))) {
       this.refreshComparisonRelations();
+      if (image.group) this.setComparisonImage(1, image);
     }
   }
 
@@ -322,17 +321,14 @@ export class ImageTournamentComponent {
     this.updateComparisonImageReadiness();
     if (!this.isRankedRowMode && this.comparison && !this.consistencyCheck && this.stateService.settings?.showComparisonRelations) {
       const rightOverlay = this.stateService.imageSort.getOverlayIds(GallerySortUtils.getSortSubjectId(this.comparison[1]));
-      this.winnersRight = this.resolveImages([...rightOverlay.winners].reverse());
-      this.losersRight = this.resolveImages(rightOverlay.losers);
-      this.winnersRightBoundaryIndex = this.getComparisonBoundaryIndex(this.winnersRight);
-      this.losersRightBoundaryIndex = this.getComparisonBoundaryIndex(this.losersRight);
+      this.relations.set([
+        { side: 'winners', images: this.resolveImages([...rightOverlay.winners].reverse()) },
+        { side: 'losers', images: this.resolveImages(rightOverlay.losers) }
+      ]);
       return;
     }
 
-    this.winnersRight = [];
-    this.losersRight = [];
-    this.winnersRightBoundaryIndex = -1;
-    this.losersRightBoundaryIndex = -1;
+    this.relations.set([]);
   }
 
   private getComparisonBoundaryIndex(images: GalleryImage[]): number {

@@ -194,32 +194,31 @@ export class BinaryInsertionSort {
     this.notify();
   }
 
-  public retryRankedImage(imageId: string): boolean {
-    const { rankedImageIds, activeInsertion } = this.state;
-    if (rankedImageIds.length < 2 || !this.removeFromArray(rankedImageIds, imageId)) {
-      return false;
-    }
+  public moveRankedImageToPending(imageId: string, position: 'front' | 'back' = 'back'): boolean {
+    const { rankedImageIds, pendingImageIds, activeInsertion } = this.state;
+    const index = rankedImageIds.indexOf(imageId);
+    if (index < 0 || (position === 'front' && rankedImageIds.length < 2)) return false;
 
-    if (activeInsertion) this.insertAtRandomPendingPosition(activeInsertion.imageId);
-    this.state.activeInsertion = { imageId, low: 0, high: rankedImageIds.length };
+    rankedImageIds.splice(index, 1);
+    if (position === 'front') pendingImageIds.unshift(imageId);
+    else pendingImageIds.push(imageId);
+
+    // Keep the remaining comparison bounds aligned with the same ranked images.
+    if (activeInsertion) {
+      if (index < activeInsertion.low) activeInsertion.low--;
+      if (index < activeInsertion.high) activeInsertion.high--;
+    }
     this.clearComparisonOpponentIndexOverride();
     this.notify();
     return true;
   }
 
-  public moveRankedImageToPending(imageId: string): void {
-    if (!this.removeFromArray(this.state.rankedImageIds, imageId)) {
-      return;
-    }
-
-    if (this.state.activeInsertion?.imageId !== imageId && !this.state.pendingImageIds.includes(imageId)) {
-      this.insertAtRandomPendingPosition(imageId);
-    }
-
-    this.restartActiveInsertion();
-    this.clearComparisonOpponentIndexOverride();
+  // Wait until Results closes so every rerank can go ahead of earlier queue entries.
+  public resumePending(): boolean {
+    if (this.currentComparisonIds || !this.state.pendingImageIds.length) return false;
     this.advance();
     this.notify();
+    return true;
   }
 
   public swapRankedImages(firstId: string, secondId: string): boolean {
@@ -345,11 +344,6 @@ export class BinaryInsertionSort {
       low: 0,
       high: this.state.rankedImageIds.length
     };
-  }
-
-  private insertAtRandomPendingPosition(imageId: string): void {
-    const index = Math.floor(Math.random() * (this.state.pendingImageIds.length + 1));
-    this.state.pendingImageIds.splice(index, 0, imageId);
   }
 
   private getCurrentMid(): number {

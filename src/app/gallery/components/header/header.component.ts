@@ -1,11 +1,12 @@
-import { NgClass } from '@angular/common';
+import { NgClass, NgTemplateOutlet } from '@angular/common';
 import { Component } from '@angular/core';
 import { ApplicationService, HEADER_SECTIONS, HeaderAction, HeaderClasses } from 'src/app/shared/services/application.service';
 
 @Component({
   selector: 'app-header',
   imports: [
-    NgClass
+    NgClass,
+    NgTemplateOutlet
   ],
   templateUrl: './header.component.html',
   styleUrls: ['./header.component.scss']

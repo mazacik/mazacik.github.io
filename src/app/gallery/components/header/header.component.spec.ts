@@ -12,6 +12,8 @@ import { GalleryComponent } from '../../gallery.component';
 import { ImageTournamentComponent } from '../../dialogs/image-comparison/image-tournament.component';
 import { ImageTournamentLongestChainComponent } from '../../dialogs/image-comparison/image-tournament-longest-chain.component';
 import { GalleryImage } from '../../models/gallery-image.class';
+import { Tag } from '../../models/tag.class';
+import { TagService } from '../../services/tag.service';
 import { FilterService } from '../../services/filter.service';
 import { GalleryGoogleDriveService } from '../../services/gallery-google-drive.service';
 import { GallerySerializationService } from '../../services/gallery-serialization.service';
@@ -353,7 +355,7 @@ describe('Comparison header layout', () => {
   });
 
   for (const checking of [false, true]) {
-    it(`retries a group from Results independently of the Masonry filter during ${checking ? 'consistency checks' : 'regular comparison'}`, async () => {
+    it(`queues reranks without leaving Results during ${checking ? 'consistency checks' : 'regular comparison'}`, async () => {
       const save = jasmine.createSpy('save');
       await TestBed.configureTestingModule({
         imports: [GalleryComponent, HeaderComponent],
@@ -399,21 +401,218 @@ describe('Comparison header layout', () => {
       const row: HTMLElement = gallery.nativeElement.querySelector('.longest-chain');
       expect(row.children.length).toBe(3);
       save.calls.reset();
-      row.querySelector<HTMLButtonElement>('[title="Rank Again Now"]').click();
+      row.querySelector<HTMLButtonElement>('[title="Rerank Next"]').click();
       render();
 
-      expect(header.nativeElement.querySelector('[title="Open Ranking"]')).toBeTruthy();
-      expect(tournament.consistencyChecksOnly).toBeFalse();
-      expect(tournament['isConsistencyCheckActive']).toBeFalse();
+      expect(header.nativeElement.querySelector('[title="Back to Comparison"]')).toBeTruthy();
+      expect(tournament.consistencyChecksOnly).toBe(checking);
+      expect(tournament['isConsistencyCheckActive']).toBe(checking);
       expect(filter.favoritesFilter.state).toBe(1);
-      expect(tournament['comparison'][0]).toBe(images[0]);
       expect(state.sortState).toEqual({
-        rankedImageIds: ['image:other', 'image:last'], pendingImageIds: ['image:active'],
-        activeInsertion: { imageId: 'group:pair', low: 0, high: 2 }
+        rankedImageIds: ['image:other', 'image:last'], pendingImageIds: ['group:pair'],
+        activeInsertion: { imageId: 'image:active', low: 0, high: 1 }
       });
       expect(save).toHaveBeenCalledOnceWith(true);
+      row.querySelector<HTMLButtonElement>('[title="Rerank Next"]').click();
+      render();
+      expect(row.children.length).toBe(1);
+      expect(state.sortState.pendingImageIds).toEqual(['image:other', 'group:pair']);
+      click('Back to Comparison');
+      expect(tournament.consistencyChecksOnly).toBe(checking);
+      expect(state.sortState.rankedImageIds).toEqual(['image:active', 'image:last']);
+      expect(state.imageSort.currentComparisonIds).toEqual(['image:other', 'image:last']);
+      expect(state.sortState.pendingImageIds).toEqual(['group:pair']);
     });
   }
+
+  it('searches both relation columns independently of Results and keeps comparison bounds', async () => {
+    TestBed.configureTestingModule({
+      imports: [GalleryComponent, HeaderComponent],
+      providers: [
+        { provide: GallerySerializationService, useValue: { async processData() {}, save() {} } },
+        { provide: GalleryGoogleDriveService, useValue: {} },
+        { provide: GalleryService, useValue: {} }
+      ]
+    });
+    const state = TestBed.inject(GalleryStateService);
+    const gallery = TestBed.createComponent(GalleryComponent);
+    const header = TestBed.createComponent(HeaderComponent);
+    const bar: HTMLElement = header.nativeElement;
+    const root: HTMLElement = gallery.nativeElement;
+    const render = () => { gallery.detectChanges(); header.detectChanges(); };
+    const action = (title: string) => bar.querySelector<HTMLElement>(`[title="${title}"]`);
+    const click = (title: string) => { action(title).click(); render(); };
+    const input = () => bar.querySelector<HTMLInputElement>('[aria-label="Filter relations by tags"]');
+    render();
+    await gallery.whenStable();
+    const forest = Object.assign(new Tag(), { id: 'forest', name: 'Forest', children: [] });
+    const fog = Object.assign(new Tag(), { id: 'foggy', name: 'Foggy', children: [] });
+    TestBed.inject(TagService).tags.push(forest, fog);
+    const files = Array.from({ length: 11 }, (_, i) => Object.assign(new GalleryImage(), {
+      id: String(i), name: 'Photo ' + i, mimeType: 'image/jpeg', aspectRatio: 1,
+      tags: [0, 5, 8, 10].includes(i) ? [forest, fog] : [forest],
+      thumbnailLink: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='
+    }));
+    const group = { id: 'pair', images: [files[2], files[10]] };
+    group.images.forEach(member => member.group = group);
+    state.imageGroups.push(group);
+    state.images.push(...files);
+    const ranked = files.slice(0, 9).map(file => file.group ? 'group:pair' : 'image:' + file.id);
+    state.sortState = { rankedImageIds: ranked, pendingImageIds: [], activeInsertion: { imageId: 'image:9', low: 2, high: 7 } };
+    render();
+    click('Open Comparison');
+    bar.style.width = '900px';
+    click('Show Comparison Relations');
+    const toggle = action('Hide Comparison Relations');
+    expect(toggle.nextElementSibling.contains(input())).toBeTrue();
+    const winners = () => root.querySelectorAll<HTMLElement>('.winners-column .side-image');
+    const losers = () => root.querySelectorAll<HTMLElement>('.losers-column .side-image');
+    expect(winners().length).toBe(4);
+    expect(losers().length).toBe(4);
+    for (const width of [320, 390, 425, 480, 560, 588, 680, 770, 800, 900, 1440]) {
+      bar.style.width = width + 'px';
+      const box = input().getBoundingClientRect();
+      expect(box.width).withContext(String(width)).toBeGreaterThan(90);
+      expect(box.left).toBeGreaterThanOrEqual(toggle.getBoundingClientRect().right);
+      expect(box.right).toBeLessThanOrEqual(bar.querySelector('.header-end i').getBoundingClientRect().left);
+      expect(bar.scrollWidth).withContext(String(width)).toBeLessThanOrEqual(bar.clientWidth);
+      if (width >= 588) {
+        const restart = action('Restart Image Comparisons').getBoundingClientRect();
+        const skip = action('Skip Image').getBoundingClientRect();
+        const progress = bar.querySelector('.fa-bars-progress').getBoundingClientRect();
+        const bounds = bar.getBoundingClientRect();
+        expect((restart.left + skip.right) / 2).withContext(String(width))
+          .toBeCloseTo(bounds.left + bounds.width * 0.25, 1);
+        expect(restart.left).toBeGreaterThanOrEqual(action('Consistency Checks Only').getBoundingClientRect().right);
+        expect((progress.left + box.right) / 2).withContext(String(width))
+          .toBeCloseTo(bounds.left + bounds.width * 0.75, 1);
+      }
+    }
+
+    input().value = 'FOG  for';
+    input().dispatchEvent(new Event('input'));
+    render();
+    expect(state.imageSort.currentComparisonIds).toEqual(['image:9', 'image:4']);
+    for (const column of [winners(), losers()]) {
+      expect(column.length).toBe(2);
+      expect(column[0].classList).not.toContain('unavailable');
+      expect(column[1].classList).toContain('unavailable');
+    }
+    winners()[1].click();
+    render();
+    expect(state.imageSort.currentComparisonIds).toEqual(['image:9', 'image:4']);
+    winners()[0].click();
+    render();
+    const tournament = gallery.debugElement.query(By.directive(ImageTournamentComponent)).componentInstance;
+    expect(tournament.comparison[1]).toBe(files[10]);
+    click('Open Ranking');
+    expect(input()).toBeNull();
+    expect(root.querySelectorAll('.chain-image').length).toBe(9);
+    click('Back to Comparison');
+    expect(input().value).toBe('FOG  for');
+    click('Clear search');
+    expect(input().value).toBe('');
+    expect(winners().length).toBe(2);
+    expect(losers().length).toBe(6);
+    click('Consistency Checks Only');
+    expect(input()).toBeNull();
+    click('Resume Ranking');
+    click('Hide Comparison Relations');
+    expect(input()).toBeNull();
+  });
+
+  it('filters only Results, refreshes tags after fullscreen and clears them on exit', async () => {
+    TestBed.configureTestingModule({
+      imports: [GalleryComponent, HeaderComponent],
+      providers: [
+        { provide: GallerySerializationService, useValue: { async processData() {}, save() {} } },
+        { provide: GalleryGoogleDriveService, useValue: {} },
+        { provide: GalleryService, useValue: {} }
+      ]
+    });
+    const state = TestBed.inject(GalleryStateService);
+    const gallery = TestBed.createComponent(GalleryComponent);
+    const header = TestBed.createComponent(HeaderComponent);
+    const bar: HTMLElement = header.nativeElement;
+    const results: HTMLElement = gallery.nativeElement;
+    const render = () => { gallery.detectChanges(); header.detectChanges(); };
+    const click = (title: string) => { bar.querySelector<HTMLElement>(`[title="${title}"]`).click(); render(); };
+    render();
+    await gallery.whenStable();
+    const tag = (name: string, children: Tag[] = [], group = false) =>
+      Object.assign(new Tag(), { name, id: name, children, group });
+    const beach = tag('Beach Sunset'), wear = tag('Beachwear'), sun = tag('Sunny');
+    const beatrice = tag('Beatrice'), beard = tag('Blackbeard');
+    const outdoors = tag('Outdoors', [beach], true);
+    const places = tag('Places', [outdoors], true);
+    const summer = tag('Summer', [wear, sun]);
+    TestBed.inject(TagService).tags.push(beach, wear, sun, beatrice, beard, outdoors, places, summer);
+    const files = [[beach], [wear, sun], [beatrice], [beard], [sun], []].map((tags, i) => Object.assign(new GalleryImage(), {
+      id: String(i), name: 'Photo ' + i, tags, mimeType: 'image/jpeg', aspectRatio: 1,
+      thumbnailLink: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='
+    }));
+    state.images.push(...files);
+    state.sortState = { rankedImageIds: files.map(file => 'image:' + file.id), pendingImageIds: [], activeInsertion: null };
+    render();
+    click('Open Comparison');
+    const search = () => bar.querySelector<HTMLInputElement>('.header-center input[type="search"]');
+    expect(search()).toBeNull();
+    click('Open Ranking');
+    expect(search().placeholder).toBe('Search tags');
+    const clear = () => bar.querySelector<HTMLButtonElement>('[aria-label="Clear search"]');
+    expect(clear()).toBeNull();
+    const height = bar.clientHeight;
+    const names = () => Array.from(results.querySelectorAll('.chain-image'), el => el.getAttribute('aria-label'));
+    const type = (query: string) => {
+      search().value = query;
+      search().dispatchEvent(new Event('input'));
+      render();
+    };
+    type('BeA');
+    expect(names()).toEqual(['Photo 0', 'Photo 1', 'Photo 2', 'Photo 3']);
+    type('  sun   bea ');
+    expect(names()).toEqual(['Photo 0', 'Photo 1']);
+    type('plac');
+    expect(names()).toEqual(['Photo 0']);
+    type('summ');
+    expect(names()).toEqual(['Photo 1', 'Photo 4']);
+    type('wear sun');
+    expect(names()).toEqual(['Photo 1']);
+    for (const width of [320, 900]) {
+      bar.style.width = width + 'px';
+      const rect = search().getBoundingClientRect();
+      expect(bar.clientHeight).toBe(height);
+      expect(bar.scrollWidth).toBeLessThanOrEqual(bar.clientWidth);
+      expect(rect.left + rect.width / 2).toBeCloseTo(bar.getBoundingClientRect().left + width / 2, 0);
+      expect(rect.width).toBeGreaterThan(100);
+      const button = clear().getBoundingClientRect();
+      expect(button.right).toBeCloseTo(rect.right, 0);
+      expect(parseFloat(getComputedStyle(search()).paddingInlineEnd)).toBeGreaterThanOrEqual(button.width);
+      expect(rect.right).toBeLessThanOrEqual(bar.querySelector('.header-end i').getBoundingClientRect().left);
+    }
+    results.querySelector<HTMLElement>('.chain-image').click();
+    render();
+    expect(state.fullscreenImage()).toBe(files[1]);
+    expect(search()).toBeNull();
+    files[1].tags.pop();
+    click('Close Fullscreen');
+    expect(search().value).toBe('wear sun');
+    expect(results.querySelector('.chain-empty').textContent).toContain('No matching images');
+    clear().click();
+    render();
+    expect(search().value).toBe('');
+    expect(document.activeElement).toBe(search());
+    expect(clear()).toBeNull();
+    expect(names()).toEqual(files.map(file => file.name));
+    type('   ');
+    expect(names()).toEqual(files.map(file => file.name));
+    type('wear');
+    expect(names()).toEqual(['Photo 1']);
+    click('Back to Comparison');
+    click('Open Ranking');
+    expect(search().value).toBe('');
+    expect(names()).toEqual(files.map(file => file.name));
+  });
 
   it('preserves a scrolled Masonry grid across Comparison and Results', async () => {
     await TestBed.configureTestingModule({
@@ -484,6 +683,7 @@ describe('Comparison header layout', () => {
     scrollTo.calls.reset();
     tournament.showInRanking.emit(rankedId);
     render();
+    await gallery.whenStable();
     expect(scrollTo).toHaveBeenCalledOnceWith(rankedId);
     expect(host.querySelector('.longest-chain .chain-image')).toBeTruthy();
     action('[title="Back to Comparison"]').click();

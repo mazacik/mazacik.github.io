@@ -1,4 +1,4 @@
-import { Component, DestroyRef, ElementRef, Injector, OnDestroy, OnInit, ViewChild, afterNextRender, effect, inject } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Injector, OnDestroy, OnInit, TemplateRef, ViewChild, afterNextRender, effect, inject } from '@angular/core';
 import { KeyboardShortcutTarget } from '../shared/classes/keyboard-shortcut-target.interface';
 import { ApplicationSettingsComponent } from '../shared/dialogs/application-settings/application-settings.component';
 import { ApplicationService, HeaderAction, HeaderSection } from '../shared/services/application.service';
@@ -14,11 +14,18 @@ import { GalleryFeatures } from './constants/gallery-features';
 import { ImageTournamentLongestChainComponent } from './dialogs/image-comparison/image-tournament-longest-chain.component';
 import { ImageTournamentComponent } from './dialogs/image-comparison/image-tournament.component';
 import { GalleryImage } from './models/gallery-image.class';
+import { Tag } from './models/tag.class';
 import { FilterService } from './services/filter.service';
 import { GallerySerializationService } from './services/gallery-serialization.service';
 import { GalleryStateService, GalleryViewMode } from './services/gallery-state.service';
 import { GalleryService } from './services/gallery.service';
+import { TagService } from './services/tag.service';
 import { GallerySortUtils } from './utils/gallery-sort.utils';
+
+interface TagSearch {
+  query: string;
+  matches: Set<Tag>[];
+}
 
 @Component({
   selector: 'app-gallery',
@@ -40,6 +47,11 @@ export class GalleryComponent implements KeyboardShortcutTarget, OnInit, OnDestr
 
   @ViewChild(ImageTournamentLongestChainComponent)
   private ranking?: ImageTournamentLongestChainComponent;
+
+  @ViewChild('tagSearch', { static: true })
+  private tagSearch: TemplateRef<unknown>;
+  protected readonly rankingSearch: TagSearch = { query: '', matches: [] };
+  protected readonly relationSearch: TagSearch = { query: '', matches: [] };
 
   @ViewChild('taggerOverlay')
   private taggerOverlay?: ElementRef<HTMLDivElement>;
@@ -65,6 +77,7 @@ export class GalleryComponent implements KeyboardShortcutTarget, OnInit, OnDestr
     if (value === 'tournament' && previousValue !== 'tournament') {
       this.imageTournamentComponent?.onEnterTournament();
     } else if (value === 'masonry' && previousValue === 'tournament') {
+      this.searchTags(this.relationSearch, '');
       this.imageTournamentComponent?.onLeaveTournament();
     }
   }
@@ -76,6 +89,7 @@ export class GalleryComponent implements KeyboardShortcutTarget, OnInit, OnDestr
     protected applicationService: ApplicationService,
     private keyboardShortcutService: KeyboardShortcutService,
     private galleryService: GalleryService,
+    private tagService: TagService,
     protected filterService: FilterService,
     private dialogService: DialogService,
     protected stateService: GalleryStateService
@@ -85,6 +99,11 @@ export class GalleryComponent implements KeyboardShortcutTarget, OnInit, OnDestr
       const fullscreenOpen = !!this.stateService.fullscreenImage();
       if (!this.fullscreenWasOpen && fullscreenOpen) {
         this.resetTaggerOverlayScroll();
+      }
+      if (this.fullscreenWasOpen && !fullscreenOpen) {
+        for (const search of [this.rankingSearch, this.relationSearch]) {
+          if (search.query) this.searchTags(search, search.query);
+        }
       }
       this.fullscreenWasOpen = fullscreenOpen;
     });
@@ -130,10 +149,22 @@ export class GalleryComponent implements KeyboardShortcutTarget, OnInit, OnDestr
     }
   }
 
-  protected retryRanking(image: GalleryImage): void {
-    if (this.imageTournamentComponent?.retryRankedImage(image)) {
-      this.tournamentSubview = 'comparison';
-    }
+  protected searchTags(search: TagSearch, query: string): void {
+    search.query = query;
+    const terms = query.toLocaleLowerCase().split(/\s+/u).filter(Boolean);
+    // Resolve each word once, so different tags on the same image can satisfy it.
+    search.matches = terms.map(term => new Set(this.tagService.tags
+      .filter(tag => tag.name.toLocaleLowerCase().includes(term))
+      .flatMap(tag => {
+        if (tag.group) return tag.collectChildren().filter(child => !child.group && !child.pseudo);
+        return tag.pseudo ? tag.children : [tag];
+      })));
+  }
+
+  private closeRanking(): void {
+    this.tournamentSubview = 'comparison';
+    this.searchTags(this.rankingSearch, '');
+    this.imageTournamentComponent?.resumePending();
   }
 
   private configureHeader(): void {
@@ -143,6 +174,8 @@ export class GalleryComponent implements KeyboardShortcutTarget, OnInit, OnDestr
     const isFilter = () => this.stateService.viewMode === 'masonry' && !ScreenUtils.isLargeScreen() && this.stateService.filterVisible;
     const isTournament = () => this.viewMode === 'tournament' && !isFullscreen();
     const hidePlacementActions = () => !isTournament() || this.tournamentSubview !== 'comparison' || !this.imageTournamentComponent?.hasActiveRankingImage;
+    const hideRelations = () => !isTournament() || this.tournamentSubview !== 'comparison' ||
+      this.imageTournamentComponent?.consistencyChecksOnly || !!this.imageTournamentComponent?.isRankedRowMode;
 
     const addButtons = (section: HeaderSection, actions: HeaderAction[]) =>
       this.destroyRef.onDestroy(this.applicationService.addHeaderButtons(section, actions));
@@ -176,7 +209,7 @@ export class GalleryComponent implements KeyboardShortcutTarget, OnInit, OnDestr
           return;
         }
         if (this.tournamentSubview === 'chain') {
-          this.tournamentSubview = 'comparison';
+          this.closeRanking();
           return;
         }
         this.viewMode = 'masonry';
@@ -218,6 +251,10 @@ export class GalleryComponent implements KeyboardShortcutTarget, OnInit, OnDestr
     }]);
 
     addButtons('center', [{
+      id: 'ranking-search',
+      template: this.tagSearch,
+      hidden: () => !isTournament() || this.tournamentSubview !== 'chain'
+    }, {
       id: 'open-filter',
       tooltip: 'Open Filter',
       classes: 'fa-solid fa-filter',
@@ -249,8 +286,12 @@ export class GalleryComponent implements KeyboardShortcutTarget, OnInit, OnDestr
       id: 'toggle-comparison-relations',
       tooltip: () => `${this.stateService.settings?.showComparisonRelations ? 'Hide' : 'Show'} Comparison Relations`,
       classes: () => `wide-header-shortcut fa-solid fa-code-compare${this.stateService.settings?.showComparisonRelations ? ' active' : ''}`,
-      hidden: () => !isTournament() || this.tournamentSubview !== 'comparison' || this.imageTournamentComponent?.consistencyChecksOnly || !!this.imageTournamentComponent?.isRankedRowMode,
+      hidden: hideRelations,
       onClick: () => this.setComparisonRelations(!this.stateService.settings?.showComparisonRelations)
+    }, {
+      id: 'relation-search',
+      template: this.tagSearch,
+      hidden: () => hideRelations() || !this.stateService.settings?.showComparisonRelations
     }]);
 
     addButtons('end', [{
@@ -403,6 +444,7 @@ export class GalleryComponent implements KeyboardShortcutTarget, OnInit, OnDestr
 
   private setComparisonRelations(value: boolean): void {
     this.stateService.settings.showComparisonRelations = value;
+    if (!value) this.searchTags(this.relationSearch, '');
     this.serializationService.save();
     if (this.stateService.viewMode === 'tournament') {
       this.imageTournamentComponent?.refreshComparisonRelations();
