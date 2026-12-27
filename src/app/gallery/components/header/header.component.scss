@@ -9,6 +9,12 @@
   container-type: inline-size;
   grid-template-columns: repeat(5, 1fr);
 
+  &:has(.header-center input[type="search"]) {
+    // Reserve room on both sides for the two end buttons.
+    $side: 2 * variables.$button-height + 3 * variables.$gap-1;
+    grid-template-columns: 1fr 0 min(360px, 100% - 2 * $side) 0 1fr;
+  }
+
   .header-region {
     --header-gap: #{variables.$gap-1};
     display: flex;
@@ -104,6 +110,51 @@
 
     .header-start:has(+ .header-start-center > .icon-button) { padding-inline-end: var(--header-gap); }
     .header-center-end:has(> .icon-button) + .header-end { padding-inline-start: var(--header-gap); }
+  }
+}
+
+:host:has(.header-center-end input[type="search"]) {
+  grid-template-columns: 1fr 1fr auto minmax(0, 2fr) 1fr;
+
+  .header-region.header-center-end {
+    min-width: 0;
+    padding-inline: var(--header-gap);
+
+    > .icon-button { inset-inline-start: auto; }
+    & + .header-end { padding-inline-start: 0; }
+  }
+
+  @container (width >= 42rem) {
+    // Position each group against the whole header so the search width can't shift the buttons.
+    .header-region {
+      grid-area: 1 / 1 / 2 / -1;
+      justify-self: center;
+    }
+
+    .header-start { justify-self: start; }
+    .header-end { justify-self: end; }
+
+    .header-start-center {
+      position: relative;
+      inset-inline-end: 25%;
+      > .icon-button { inset-inline-end: auto; }
+    }
+
+    .header-center-end {
+      position: relative;
+      inset-inline-start: 25%;
+      box-sizing: border-box;
+      max-width: calc(50cqw - 4 * var(--button-width, #{variables.$button-height}) - 4 * variables.$gap-1);
+    }
+  }
+
+  @container (width < 55rem) {
+    .header-region { --button-width: #{variables.$button-height-small}; }
+
+    .header-region > .icon-button {
+      width: var(--button-width);
+      min-width: var(--button-width);
+    }
   }
 }
 

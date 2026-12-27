@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ApplicationService } from '../../../shared/services/application.service';
 import { ScreenUtils } from '../../../shared/utils/screen.utils';
 import { GalleryImage } from '../../models/gallery-image.class';
+import { Tag } from '../../models/tag.class';
 import { GallerySerializationService } from '../../services/gallery-serialization.service';
 import { GalleryStateService } from '../../services/gallery-state.service';
 import { GallerySortUtils } from '../../utils/gallery-sort.utils';
@@ -46,10 +47,10 @@ describe('comparison results', () => {
   });
 
   it('positions Retry beside X on the large image unless there is no other ranked entry', () => {
-    const retry = row.querySelector<HTMLButtonElement>('[title="Rank Again Now"]');
+    const retry = row.querySelector<HTMLButtonElement>('[title="Rerank Next"]');
     const remove = row.querySelector<HTMLElement>('[title="Remove from Ranking"]');
     expect(retry.classList).toContain('fa-rotate-left');
-    expect(nav?.querySelector('[title="Rank Again Now"]')).toBeFalsy();
+    expect(nav?.querySelector('[title="Rerank Next"]')).toBeFalsy();
     const left = retry.getBoundingClientRect();
     const right = remove.getBoundingClientRect();
     expect(left.width).toBe(right.width);
@@ -57,7 +58,7 @@ describe('comparison results', () => {
     expect(left.right).toBeLessThan(right.left);
 
     setRanking(['image:0']);
-    expect(row.querySelector('[title="Rank Again Now"]')).toBeNull();
+    expect(row.querySelector('[title="Rerank Next"]')).toBeNull();
     expect(row.querySelector('[title="Remove from Ranking"]')).toBe(remove);
   });
 
@@ -143,6 +144,86 @@ describe('comparison results', () => {
     fixture.detectChanges();
     expect(state.sortState.rankedImageIds).toEqual(original);
     expect(row.firstElementChild).toBe(moved);
+  });
+
+  it('keeps the centered rank while narrowing, clearing and recovering from an empty search', async () => {
+    const forest = new Tag(), fog = new Tag(), fields = new Tag();
+    for (const index of [2, 8, 10, 13, 16]) state.images[index].tags = [forest];
+    for (const index of [0, 4, 17]) state.images[index].tags = [fog];
+    for (const index of [1, 6, 11, 14]) state.images[index].tags = [fields];
+    fixture.componentInstance.scrollToSubject('image:10');
+
+    const filter = async (tags: Tag[] | null, expected?: number) => {
+      fixture.componentRef.setInput('tagMatches', tags ? [new Set(tags)] : []);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      await new Promise(requestAnimationFrame);
+      if (expected === undefined) {
+        expect(fixture.nativeElement.querySelector('.chain-empty')).toBeTruthy();
+        return;
+      }
+      const current = fixture.nativeElement.querySelector('.longest-chain') as HTMLElement;
+      const navigator = fixture.nativeElement.querySelector('.rank-navigator') as HTMLElement;
+      const index = Array.from(current.children).findIndex(slot =>
+        slot.querySelector('.chain-image').getAttribute('aria-label') === 'Image ' + expected);
+      for (const strip of navigator ? [current, navigator] : [current]) {
+        const viewport = (navigator ? strip : strip.parentElement).getBoundingClientRect();
+        const item = strip.children[index].getBoundingClientRect();
+        const offset = navigator ? item.left - viewport.left + (item.width - strip.clientWidth) / 2 :
+          item.top - viewport.top + (item.height - strip.parentElement.clientHeight) / 2;
+        expect(Math.abs(offset)).withContext(strip.className + ' image ' + expected).toBeLessThan(1.5);
+      }
+    };
+
+    await filter([forest, fog, fields], 10);
+    await filter([forest, fog], 10);
+    await filter([forest], 10);
+    await filter([]);
+    await filter([forest], 10);
+    fixture.componentInstance.scrollToSubject('image:13');
+    await filter(null, 13);
+    await filter([fields], 14);
+  });
+
+  it('matches every search term on one member and swaps only visible ranks', () => {
+    const beach = new Tag(), park = new Tag(), evening = new Tag();
+    const terms = [new Set([beach, park]), new Set([evening])];
+    const [first, second, third, hidden, last] = state.images;
+    first.tags = [park];
+    second.tags = [beach, evening];
+    third.tags = [park, evening];
+    hidden.tags = [evening];
+    last.tags = [park, evening];
+    const group = { id: 'photos', images: [first, second, third] };
+    group.images.forEach(member => member.group = group);
+    state.imageGroups.push(group);
+    setRanking(['group:photos', 'image:3', 'image:4']);
+    fixture.componentRef.setInput('tagMatches', terms);
+    fixture.detectChanges();
+
+    expect(row.children.length).toBe(2);
+    expect(row.querySelector('[role="img"]').getAttribute('aria-label')).toBe(second.name);
+    expect(row.firstElementChild.querySelector('.ranking-action-earlier')).toBeNull();
+    expect(row.lastElementChild.querySelector('.ranking-action-later')).toBeNull();
+    if (nav) {
+      expect(nav.children.length).toBe(2);
+      expect(nav.firstElementChild.querySelector('button').ariaLabel).toBe('Show Image 1, rank 1');
+      expect(nav.lastElementChild.querySelector('button').ariaLabel).toBe('Show Image 4, rank 3');
+    }
+    row.querySelector<HTMLElement>('.ranking-action-later').click();
+    fixture.detectChanges();
+    expect(state.imageSort.rankedImageIds).toEqual(['image:4', 'image:3', 'group:photos']);
+    second.tags = [evening];
+    third.tags = [];
+    fixture.componentRef.setInput('tagMatches', [...terms]);
+    fixture.detectChanges();
+    expect(row.children.length).toBe(1);
+    expect(row.querySelector('.ranking-action')).toBeNull();
+    expect(row.querySelector('[title="Rerank Next"]')).toBeTruthy();
+    fixture.componentRef.setInput('tagMatches', []);
+    fixture.detectChanges();
+    expect(row.children.length).toBe(3);
+    expect(row.lastElementChild.querySelector('[role="img"]').getAttribute('aria-label')).toBe(first.name);
   });
 
   it('hides both ranking arrows when only one entry is ranked', () => {

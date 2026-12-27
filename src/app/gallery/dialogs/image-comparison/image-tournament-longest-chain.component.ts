@@ -1,6 +1,7 @@
-import { Component, ElementRef, HostListener, Injector, NgZone, afterNextRender, afterRenderEffect, computed, inject, output, viewChild } from '@angular/core';
+import { Component, ElementRef, HostListener, Injector, NgZone, afterNextRender, afterRenderEffect, computed, inject, input, viewChild } from '@angular/core';
 import { ApplicationService } from 'src/app/shared/services/application.service';
 import { GalleryImage } from 'src/app/gallery/models/gallery-image.class';
+import { Tag } from '../../models/tag.class';
 import { GallerySerializationService } from '../../services/gallery-serialization.service';
 import { GalleryStateService } from '../../services/gallery-state.service';
 import { GallerySortUtils } from '../../utils/gallery-sort.utils';
@@ -14,7 +15,7 @@ import { RankedImageSrcDirective } from './ranked-image-src.directive';
   styleUrls: ['./image-tournament-longest-chain.component.scss']
 })
 export class ImageTournamentLongestChainComponent {
-  public readonly retryRequested = output<GalleryImage>();
+  public readonly tagMatches = input<Set<Tag>[]>([]);
   private readonly mainRow = viewChild<ElementRef<HTMLElement>>('mainRow');
   private readonly navigator = viewChild<ElementRef<HTMLElement>>('navigator');
   private readonly injector = inject(Injector);
@@ -24,15 +25,27 @@ export class ImageTournamentLongestChainComponent {
   private mirroredLeft = 0;
   private frame = 0;
   private destinationIndex = 0;
+  private searchRank?: number;
   private wheelTarget?: { left: number; direction: number };
   private pointer?: PointerEvent;
   private hoveredCard?: Element;
 
   protected lastMovedImageId?: string;
-  protected readonly rankedImages = computed(() => {
+  private readonly rankedImages = computed(() => {
     const { imageSort, images, imageGroups } = this.stateService;
     imageSort.stateVersion();
-    return imageSort.rankedImageIds.map(id => GallerySortUtils.resolveSubjectImage(id, images, imageGroups)).filter(Boolean);
+    return imageSort.rankedImageIds.map(id => GallerySortUtils.resolveSubjectImage(id, images, imageGroups));
+  });
+
+  protected readonly visibleEntries = computed(() => {
+    const terms = this.tagMatches();
+    const entries: { image: GalleryImage; rank: number }[] = [];
+    this.rankedImages().forEach((image, index) => {
+      if (!image) return;
+      const member = GallerySortUtils.matchingMember(image, terms);
+      if (member) entries.push({ image: member, rank: index + 1 });
+    });
+    return entries;
   });
 
   constructor(
@@ -107,10 +120,45 @@ export class ImageTournamentLongestChainComponent {
     this.horizontal = this.horizontalLayout.matches;
   }
 
-  public scrollToSubject(subjectId: string): void {
+  ngOnChanges(): void {
+    this.stopMotion();
+    // The old slots are still rendered here. Remember the rank even through an empty search.
     const row = this.mainRow()?.nativeElement;
-    const images = this.rankedImages();
-    const index = images.findIndex(image => GallerySortUtils.getSortSubjectId(image) === subjectId);
+    if (row?.clientWidth) this.searchRank = this.centeredRank(row);
+    const rank = this.searchRank;
+    if (!rank) return;
+
+    afterNextRender(() => {
+      const entries = this.visibleEntries();
+      if (!entries.length || !this.mainRow()?.nativeElement.clientWidth) return;
+      const nearest = entries.reduce((best, entry, i) =>
+        Math.abs(entry.rank - rank) < Math.abs(entries[best].rank - rank) ? i : best, 0);
+      this.scrollToIndex(nearest);
+    }, { injector: this.injector });
+  }
+
+  private centeredRank(row: HTMLElement): number {
+    const viewport = this.horizontal ? row : row.parentElement;
+    const bounds = viewport.getBoundingClientRect();
+    const center = this.horizontal ? bounds.left + viewport.clientWidth / 2 : bounds.top + viewport.clientHeight / 2;
+    let low = 0;
+    let high = row.children.length - 1;
+    while (low < high) {
+      const mid = Math.floor((low + high) / 2);
+      const slot = row.children[mid].getBoundingClientRect();
+      if ((this.horizontal ? slot.right : slot.bottom) < center) low = mid + 1;
+      else high = mid;
+    }
+    return Number(row.children[low].getAttribute('data-rank'));
+  }
+
+  public scrollToSubject(subjectId: string): void {
+    const index = this.visibleEntries().findIndex(entry => GallerySortUtils.getSortSubjectId(entry.image) === subjectId);
+    this.scrollToIndex(index);
+  }
+
+  private scrollToIndex(index: number): void {
+    const row = this.mainRow()?.nativeElement;
     if (!row || index < 0) return;
     if (this.navigator()) {
       this.centerImage(row, index, 'instant');
@@ -224,21 +272,20 @@ export class ImageTournamentLongestChainComponent {
     this.stateService.fullscreenImage.set(image);
   }
 
-  protected moveImageToPending(image: GalleryImage, event: MouseEvent): void {
+  protected moveImageToPending(image: GalleryImage, position: 'front' | 'back', event: MouseEvent): void {
     event.preventDefault();
     event.stopPropagation();
-    if (!image) return;
-
-    this.stateService.imageSort.moveRankedImageToPending(GallerySortUtils.getSortSubjectId(image));
-    this.stateService.sortState = this.stateService.imageSort.getState();
+    const sort = this.stateService.imageSort;
+    if (!sort.moveRankedImageToPending(GallerySortUtils.getSortSubjectId(image), position)) return;
+    this.stateService.sortState = sort.getState();
     this.serializationService.save(true);
   }
 
-  protected moveRankedImage(images: GalleryImage[], from: number, to: number, event: MouseEvent): void {
+  protected moveRankedImage(from: number, to: number, event: MouseEvent): void {
     event.preventDefault();
     event.stopPropagation();
-    const image = images[from];
-    const neighbor = images[to];
+    const image = this.visibleEntries()[from].image;
+    const neighbor = this.visibleEntries()[to].image;
     if (this.stateService.imageSort.swapRankedImages(GallerySortUtils.getSortSubjectId(image), GallerySortUtils.getSortSubjectId(neighbor))) {
       this.lastMovedImageId = image.id;
       this.animateSwap(from, to);

@@ -1,6 +1,7 @@
 import { GoogleFileUtils } from "src/app/shared/utils/google-file.utils";
 import { GalleryGroup } from "../models/gallery-group.class";
 import { GalleryImage } from "../models/gallery-image.class";
+import { Tag } from "../models/tag.class";
 
 export abstract class GallerySortUtils {
 
@@ -38,6 +39,12 @@ export abstract class GallerySortUtils {
     }
 
     return this.imageSubjectId(image.id);
+  }
+
+  public static matchingMember(image: GalleryImage, terms: Set<Tag>[]): GalleryImage | undefined {
+    if (!terms.length) return image;
+    return (image.group?.images ?? [image]).find(member =>
+      terms.every(tags => member.tags?.some(tag => tags.has(tag))));
   }
 
   public static resolveSubjectImage(subjectId: string, images: GalleryImage[], groups: GalleryGroup[]): GalleryImage {

@@ -5,7 +5,9 @@
       @if (!isHidden(action)) {
         @let classes = resolveClasses(action.classes);
         @let count = action.count?.();
-        @if (isStackedClasses(classes)) {
+        @if (action.template) {
+          <ng-container [ngTemplateOutlet]="action.template" />
+        } @else if (isStackedClasses(classes)) {
           <span class="icon-button" [attr.data-count]="count" [class.disabled]="isDisabled(action)" [title]="getTooltip(action)" (click)="onClick(action)" (contextmenu)="onContextMenu(action, $event)">
             <span class="fa-stack">
               @for (stackClass of classes; track $index) {
@@ -13,7 +15,7 @@
               }
             </span>
           </span>
-        } @else {
+        } @else if (classes) {
           <i class="icon-button" [ngClass]="classes" [attr.data-count]="count" [class.disabled]="isDisabled(action)" [title]="getTooltip(action)" (click)="onClick(action)" (contextmenu)="onContextMenu(action, $event)"></i>
         }
       }

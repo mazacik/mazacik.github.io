@@ -1,10 +1,11 @@
 <div class="longest-chain-wrapper">
-  @let images = rankedImages();
+  @let entries = visibleEntries();
   @let canRetry = stateService.imageSort.rankedImageIds.length > 1;
-  @if (images.length) {
+  @if (entries.length) {
     <div #mainRow class="longest-chain">
-      @for (image of images; track image.id; let index = $index) {
-        <div class="rank-slot" [style.--image-ratio]="image.aspectRatio || 1" [style.z-index]="image.id === lastMovedImageId ? 1 : null">
+      @for (entry of entries; track entry.image.id; let index = $index) {
+        @let image = entry.image;
+        <div class="rank-slot" [attr.data-rank]="entry.rank" [style.--image-ratio]="image.aspectRatio || 1" [style.z-index]="image.id === lastMovedImageId ? 1 : null">
           <div class="chain-segment">
             <div class="chain-image" role="img" [attr.aria-label]="image.name || 'Ranked image'" (click)="openFullscreen(image)">
               @let preview = image.thumbnailLink || image.contentLink;
@@ -15,26 +16,27 @@
               }
             </div>
             @if (!$first) {
-              <i class="ranking-action ranking-action-earlier icon-button smaller fa-solid fa-chevron-left" title="Move Earlier" (click)="moveRankedImage(images, index, index - 1, $event)"></i>
+              <i class="ranking-action ranking-action-earlier icon-button smaller fa-solid fa-chevron-left" title="Move Earlier" (click)="moveRankedImage(index, index - 1, $event)"></i>
             }
             @if (!$last) {
-              <i class="ranking-action ranking-action-later icon-button smaller fa-solid fa-chevron-right" title="Move Later" (click)="moveRankedImage(images, index, index + 1, $event)"></i>
+              <i class="ranking-action ranking-action-later icon-button smaller fa-solid fa-chevron-right" title="Move Later" (click)="moveRankedImage(index, index + 1, $event)"></i>
             }
             @if (canRetry) {
               <button type="button" class="retry-button icon-button smaller fa-solid fa-rotate-left"
-                title="Rank Again Now" (click)="retryRequested.emit(image)"></button>
+                title="Rerank Next" (click)="moveImageToPending(image, 'front', $event)"></button>
             }
-            <i class="rank-again-button icon-button smaller fa-solid fa-times" title="Remove from Ranking" (click)="moveImageToPending(image, $event)"></i>
+            <i class="rank-again-button icon-button smaller fa-solid fa-times" title="Remove from Ranking" (click)="moveImageToPending(image, 'back', $event)"></i>
           </div>
         </div>
       }
     </div>
     @if (horizontal) {
       <nav #navigator class="rank-navigator" aria-label="Navigate ranked images">
-        @for (image of images; track image.id; let index = $index) {
+        @for (entry of entries; track entry.image.id; let index = $index) {
+          @let image = entry.image;
           <div class="rank-slot" [style.--image-ratio]="image.aspectRatio || 1" [style.z-index]="image.id === lastMovedImageId ? 1 : null">
             <button type="button"
-              [attr.aria-label]="'Show ' + (image.name || 'image') + ', rank ' + (index + 1)" (click)="centerImage(mainRow, index)">
+              [attr.aria-label]="'Show ' + (image.name || 'image') + ', rank ' + entry.rank" (click)="centerImage(mainRow, index)">
               <img [rankedSrc]="image.thumbnailLink || image.contentLink" alt="" loading="lazy" decoding="async" />
             </button>
           </div>
@@ -42,6 +44,6 @@
       </nav>
     }
   } @else {
-    <div class="chain-empty">No ranked images yet.</div>
+    <div class="chain-empty">{{ tagMatches().length ? 'No matching images.' : 'No ranked images yet.' }}</div>
   }
 </div>

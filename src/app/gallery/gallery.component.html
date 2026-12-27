@@ -1,3 +1,17 @@
+<ng-template #tagSearch>
+  @let results = tournamentSubview === 'chain';
+  @let field = results ? rankingSearch : relationSearch;
+  <div class="tag-search" [class.relation-search]="!results">
+    <input #search type="search" class="width-100" placeholder="Search tags"
+      [attr.aria-label]="results ? 'Filter results by tags' : 'Filter relations by tags'"
+      [value]="field.query" (input)="searchTags(field, search.value)" (keydown)="$event.stopPropagation()"
+      [disabled]="applicationService.mobileSettingsOpen()" />
+    @if (field.query) {
+      <button type="button" class="fa-solid fa-times" title="Clear search" aria-label="Clear search"
+        [disabled]="applicationService.mobileSettingsOpen()" (click)="searchTags(field, ''); search.focus()"></button>
+    }
+  </div>
+</ng-template>
 @if (!loading) {
   @let comparing = viewMode === 'tournament';
   @let filterVisible = !comparing && stateService.filterVisible;
@@ -6,11 +20,12 @@
   <div class="comparison-views stack-container-alt" [class.transparent]="!comparing"
     [inert]="!!stateService.fullscreenImage()">
     <app-image-tournament
+      [relationTagMatches]="relationSearch.matches"
       (showInRanking)="openRanking($event)"
       [class.transparent]="tournamentSubview != 'comparison'"></app-image-tournament>
     @if (rankingOpened) {
       <app-image-tournament-longest-chain [class.transparent]="tournamentSubview != 'chain'"
-        (retryRequested)="retryRanking($event)"></app-image-tournament-longest-chain>
+        [tagMatches]="rankingSearch.matches"></app-image-tournament-longest-chain>
     }
   </div>
   <div class="fullscreen-container glass-effect" [class.transparent]="!stateService.fullscreenImage()">
