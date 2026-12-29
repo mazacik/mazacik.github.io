@@ -3,6 +3,7 @@ import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testin
 import { ImageComponent } from 'src/app/shared/components/image/image.component';
 import { DialogService } from '../../../shared/services/dialog.service';
 import { GalleryImage } from '../../models/gallery-image.class';
+import { Tag } from '../../models/tag.class';
 import { GallerySerializationService } from '../../services/gallery-serialization.service';
 import { GalleryStateService } from '../../services/gallery-state.service';
 import { ImageTournamentComponent } from './image-tournament.component';
@@ -340,6 +341,52 @@ describe('ImageTournamentComponent ranked-row integration', () => {
       });
     }
   }
+
+  it('uses the nearest matching rank for the next vote and falls back inside the narrowed bounds', async () => {
+    component.resetActiveImage();
+    fixture.detectChanges();
+    const tag = new Tag();
+    for (const index of [0, 3, 5]) state.images[index].tags = [tag];
+    fixture.componentRef.setInput('relationTagMatches', [new Set([tag])]);
+    fixture.detectChanges();
+    expect(sort.currentComparisonIds).toEqual(['image:10', 'image:5']);
+
+    component['comparisonImagesReady'] = [true, true];
+    await component['onImageClick'](state.images[10]);
+    fixture.detectChanges();
+    // The usual midpoint is 2. Rank index 3 is closer than 0.
+    expect(sort.currentComparisonIds).toEqual(['image:10', 'image:3']);
+    expect(component['comparison'][1]).toBe(state.images[3]);
+    expect(sort.activeInsertion).toEqual({ imageId: 'image:10', low: 0, high: 5 });
+
+    component['comparisonImagesReady'] = [true, true];
+    await component['onImageClick'](state.images[3]);
+    fixture.detectChanges();
+    expect(sort.activeInsertion).toEqual({ imageId: 'image:10', low: 4, high: 5 });
+    expect(sort.currentComparisonIds).toEqual(['image:10', 'image:4']);
+  });
+
+  it('breaks equal distances toward the higher rank and shows the matching group member', () => {
+    const [first, second] = [state.images[4], state.images[11]];
+    const group = { id: 'pair', images: [first, second] };
+    first.group = second.group = group;
+    state.imageGroups.push(group);
+    const tag = new Tag();
+    second.tags = state.images[6].tags = [tag];
+    const rankedImageIds = state.images.slice(0, 10).map(image => GallerySortUtils.getSortSubjectId(image));
+    sort.start([...rankedImageIds, 'image:10'], {
+      rankedImageIds, pendingImageIds: [], activeInsertion: { imageId: 'image:10', low: 0, high: 10 }
+    });
+    fixture.componentRef.setInput('relationTagMatches', [new Set([tag])]);
+    fixture.detectChanges();
+    expect(sort.currentComparisonIds).toEqual(['image:10', 'group:pair']);
+    expect(component['comparison'][1]).toBe(second);
+
+    state.images[5].tags = [tag];
+    component.resetActiveImage();
+    fixture.detectChanges();
+    expect(sort.currentComparisonIds).toEqual(['image:10', 'image:5']);
+  });
 
   it('scrolls both opponent relation columns to the top after a vote', async () => {
     component.resetActiveImage();

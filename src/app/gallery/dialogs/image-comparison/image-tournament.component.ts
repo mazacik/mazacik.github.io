@@ -1,4 +1,4 @@
-import { Component, ElementRef, HostListener, ViewChild, computed, effect, input, output, signal, viewChildren } from '@angular/core';
+import { Component, ElementRef, HostListener, ViewChild, computed, effect, input, output, signal, untracked, viewChildren } from '@angular/core';
 import { GalleryImage } from 'src/app/gallery/models/gallery-image.class';
 import { Tag } from '../../models/tag.class';
 import { ImageComponent } from 'src/app/shared/components/image/image.component';
@@ -343,8 +343,36 @@ export class ImageTournamentComponent {
     }
 
     const activeImage = this.resolveComparisonImage(comparisonIds[0], this.comparison?.[0]);
-    const opponentImage = this.resolveComparisonImage(comparisonIds[1], this.comparison?.[1]);
+    const opponentImage = this.resolveOpponent(comparisonIds[1]);
     return activeImage && opponentImage ? [activeImage, opponentImage] : null;
+  }
+
+  private resolveOpponent(subjectId: string): GalleryImage {
+    const opponent = this.resolveComparisonImage(subjectId, this.comparison?.[1]);
+    // Typing filters the columns immediately, but shouldn't reroll the current pair.
+    const terms = untracked(this.relationTagMatches);
+    if (!terms.length || this.consistencyChecksOnly || this.isRankedRowMode || !this.stateService.settings?.showComparisonRelations) {
+      return opponent;
+    }
+
+    const match = GallerySortUtils.matchingMember(opponent, terms);
+    if (match) return match;
+
+    const sort = this.stateService.imageSort;
+    const { low, high } = sort.activeInsertion;
+    const center = sort.rankedImageIds.indexOf(subjectId);
+    for (let distance = 1; center - distance >= low || center + distance < high; distance++) {
+      for (const index of [center - distance, center + distance]) {
+        if (index < low || index >= high) continue;
+        const id = sort.rankedImageIds[index];
+        const candidate = GallerySortUtils.matchingMember(this.resolveComparisonImage(id), terms);
+        if (candidate) {
+          sort.setComparisonOpponent(id);
+          return candidate;
+        }
+      }
+    }
+    return opponent;
   }
 
   private resolveComparisonImage(subjectId: string, displayed?: GalleryImage): GalleryImage {

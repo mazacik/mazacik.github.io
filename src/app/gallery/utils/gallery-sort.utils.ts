@@ -42,7 +42,7 @@ export abstract class GallerySortUtils {
   }
 
   public static matchingMember(image: GalleryImage, terms: Set<Tag>[]): GalleryImage | undefined {
-    if (!terms.length) return image;
+    if (!image || !terms.length) return image;
     return (image.group?.images ?? [image]).find(member =>
       terms.every(tags => member.tags?.some(tag => tags.has(tag))));
   }
